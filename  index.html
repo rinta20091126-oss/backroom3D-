@@ -1,0 +1,3792 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>BACKROOMS 3D — CANONICAL LEVEL ARCHITECTURE RECONSTRUCTION</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0e0d09;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: #f4f0dc;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    canvas#gl-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Subtle archival lens vignette (no blur, preserves razor-sharp distance) */
+    #archival-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+      background: radial-gradient(circle at center, transparent 66%, rgba(8, 8, 6, 0.32) 100%);
+    }
+
+    /* HUD Layer */
+    #hud {
+      position: fixed;
+      inset: 0;
+      z-index: 5;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 14px 18px;
+    }
+
+    .hud-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .hud-badge {
+      background: rgba(15, 14, 10, 0.80);
+      border: 1px solid rgba(226, 212, 148, 0.30);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-size: 12px;
+      line-height: 1.48;
+      letter-spacing: 0.04em;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.40);
+    }
+
+    .hud-title-line {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      color: #efe29e;
+      font-size: 13px;
+    }
+
+    .rec-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #e04f4f;
+      box-shadow: 0 0 8px #e04f4f;
+      animation: pulseRec 1.6s infinite ease-in-out;
+    }
+
+    @keyframes pulseRec {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.25; }
+    }
+
+    .hud-meta {
+      color: rgba(244, 240, 220, 0.85);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11px;
+      margin-top: 2px;
+    }
+
+    .hud-objective {
+      margin-top: 5px;
+      padding-top: 5px;
+      border-top: 1px solid rgba(226, 212, 148, 0.18);
+      font-family: ui-monospace, monospace;
+      font-size: 11px;
+      color: #9ef5c0;
+      font-weight: 600;
+    }
+
+    .hud-right-stack {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 10px;
+      pointer-events: auto;
+    }
+
+    .hud-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .hud-btn {
+      background: rgba(20, 19, 14, 0.82);
+      color: #f4eed0;
+      border: 1px solid rgba(226, 212, 148, 0.35);
+      border-radius: 10px;
+      padding: 9px 13px;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      transition: background 0.15s, transform 0.1s;
+    }
+
+    .hud-btn:hover {
+      background: rgba(48, 44, 30, 0.92);
+    }
+
+    .hud-btn:active {
+      transform: scale(0.96);
+    }
+
+    /* Live Architectural Radar Minimap (Unlocked when 5/5 Map Fragments collected) */
+    #minimap-card {
+      background: rgba(15, 14, 10, 0.84);
+      border: 1px solid rgba(226, 212, 148, 0.36);
+      border-radius: 12px;
+      padding: 8px;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.46);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+
+    #minimap-card.hidden {
+      display: none;
+    }
+
+    #minimap-canvas {
+      width: 148px;
+      height: 148px;
+      border-radius: 8px;
+      background: #12110c;
+      display: block;
+    }
+
+    .minimap-caption {
+      font-family: ui-monospace, monospace;
+      font-size: 9.5px;
+      letter-spacing: 0.08em;
+      color: rgba(235, 222, 160, 0.86);
+    }
+
+    /* Center Reticle & Inspection Prompt */
+    #reticle-wrap {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 4;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    #reticle {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: rgba(255, 250, 225, 0.82);
+      box-shadow: 0 0 6px rgba(0, 0, 0, 0.85);
+      transition: transform 0.15s, background 0.15s;
+    }
+
+    #reticle.active {
+      transform: scale(1.9);
+      background: #7ef7a0;
+    }
+
+    #inspect-hint {
+      background: rgba(15, 14, 10, 0.88);
+      border: 1px solid rgba(235, 220, 150, 0.48);
+      color: #f7f0cf;
+      padding: 6px 13px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 0.18s, transform 0.18s;
+      white-space: nowrap;
+    }
+
+    #inspect-hint.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Toast Message */
+    #inspect-toast {
+      position: fixed;
+      bottom: 88px;
+      left: 50%;
+      transform: translateX(-50%) translateY(10px);
+      z-index: 6;
+      pointer-events: none;
+      max-width: min(560px, 90vw);
+      background: rgba(15, 14, 10, 0.92);
+      border: 1px solid rgba(230, 214, 145, 0.48);
+      border-radius: 12px;
+      padding: 12px 18px;
+      font-size: 13px;
+      line-height: 1.52;
+      color: #f7f3df;
+      text-align: center;
+      opacity: 0;
+      transition: opacity 0.25s, transform 0.25s;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.50);
+    }
+
+    #inspect-toast.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Bottom Controls Hint */
+    .hud-bottom {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 12px;
+    }
+
+    #controls-hint {
+      background: rgba(16, 15, 11, 0.80);
+      border: 1px solid rgba(226, 212, 148, 0.26);
+      backdrop-filter: blur(8px);
+      border-radius: 10px;
+      padding: 8px 14px;
+      font-size: 11.5px;
+      color: rgba(244, 240, 220, 0.86);
+      line-height: 1.5;
+    }
+
+    .key-cap {
+      display: inline-block;
+      background: rgba(255, 248, 215, 0.14);
+      border: 1px solid rgba(255, 248, 215, 0.28);
+      border-radius: 4px;
+      padding: 1px 6px;
+      font-family: ui-monospace, monospace;
+      font-size: 10.5px;
+      color: #f5e9a8;
+      margin: 0 2px;
+    }
+
+    /* Touch Controls (iPad / Mobile Multi-Touch) */
+    #touch-controls {
+      position: fixed;
+      inset: 0;
+      z-index: 4;
+      pointer-events: none;
+      display: none;
+    }
+
+    #touch-controls.enabled {
+      display: block;
+    }
+
+    #joystick-zone {
+      position: fixed;
+      left: 24px;
+      bottom: 26px;
+      width: 132px;
+      height: 132px;
+      border-radius: 50%;
+      background: rgba(255, 248, 220, 0.08);
+      border: 1.5px solid rgba(235, 220, 150, 0.34);
+      backdrop-filter: blur(4px);
+      pointer-events: auto;
+      touch-action: none;
+    }
+
+    #joystick-knob {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 52px;
+      height: 52px;
+      margin-left: -26px;
+      margin-top: -26px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, rgba(245, 234, 175, 0.58), rgba(185, 170, 105, 0.30));
+      border: 1.5px solid rgba(255, 248, 210, 0.68);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.42);
+      pointer-events: none;
+    }
+
+    #touch-look-zone {
+      position: fixed;
+      top: 0;
+      right: 0;
+      width: 56%;
+      height: 100%;
+      pointer-events: auto;
+      touch-action: none;
+    }
+
+    #touch-action-group {
+      position: fixed;
+      right: 24px;
+      bottom: 26px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      pointer-events: auto;
+    }
+
+    .touch-action-btn {
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      background: rgba(22, 20, 14, 0.82);
+      border: 1.5px solid rgba(235, 220, 150, 0.45);
+      color: #f6eed0;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42);
+      touch-action: none;
+    }
+
+    .touch-action-btn.active {
+      background: rgba(226, 208, 128, 0.38);
+      border-color: #fff2b2;
+    }
+
+    /* Blackout / Game Over & Victory Screens */
+    #gameover-overlay, #victory-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 25;
+      background: rgba(4, 3, 2, 0.96);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.65s ease;
+    }
+
+    #gameover-overlay.visible, #victory-overlay.visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .gameover-kicker {
+      font-family: ui-monospace, monospace;
+      font-size: 12px;
+      letter-spacing: 0.2em;
+      color: #d9534f;
+      margin-bottom: 10px;
+    }
+
+    .victory-kicker {
+      font-family: ui-monospace, monospace;
+      font-size: 12px;
+      letter-spacing: 0.2em;
+      color: #5ee69c;
+      margin-bottom: 10px;
+    }
+
+    .gameover-title {
+      font-size: clamp(26px, 5vw, 42px);
+      font-weight: 800;
+      color: #f5efe0;
+      letter-spacing: 0.06em;
+      margin-bottom: 12px;
+    }
+
+    .gameover-desc {
+      max-width: 480px;
+      font-size: 13.5px;
+      line-height: 1.65;
+      color: rgba(244, 240, 220, 0.80);
+      margin-bottom: 26px;
+    }
+
+    /* Start & Settings Modal Overlay */
+    #modal-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      background: rgba(11, 10, 7, 0.86);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      transition: opacity 0.25s ease;
+    }
+
+    #modal-overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 650px;
+      max-height: 92vh;
+      overflow-y: auto;
+      background: linear-gradient(160deg, rgba(28, 26, 19, 0.98), rgba(16, 15, 11, 0.99));
+      border: 1px solid rgba(226, 212, 148, 0.38);
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72);
+    }
+
+    .modal-kicker {
+      font-family: ui-monospace, monospace;
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      color: #d6c57a;
+      text-transform: uppercase;
+      margin-bottom: 5px;
+    }
+
+    .modal-title {
+      font-size: clamp(20px, 3.8vw, 27px);
+      font-weight: 800;
+      color: #f8f2d8;
+      letter-spacing: 0.03em;
+      margin-bottom: 8px;
+    }
+
+    .modal-desc {
+      font-size: 12.5px;
+      line-height: 1.58;
+      color: rgba(244, 240, 220, 0.84);
+      margin-bottom: 14px;
+    }
+
+    /* Level Selector Grid */
+    .level-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 9px;
+      margin-bottom: 16px;
+    }
+
+    .level-card {
+      background: rgba(255, 248, 215, 0.05);
+      border: 1.5px solid rgba(226, 212, 148, 0.22);
+      border-radius: 11px;
+      padding: 10px 12px;
+      text-align: left;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, transform 0.1s;
+    }
+
+    .level-card:hover {
+      background: rgba(255, 248, 215, 0.10);
+    }
+
+    .level-card.selected {
+      background: rgba(229, 212, 132, 0.18);
+      border-color: #e5d484;
+      box-shadow: 0 0 0 1px rgba(229, 212, 132, 0.35);
+    }
+
+    .level-card-tag {
+      font-family: ui-monospace, monospace;
+      font-size: 10px;
+      color: #d8c882;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+    }
+
+    .level-card-name {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: #f8f2d8;
+      margin: 2px 0 3px;
+    }
+
+    .level-card-sub {
+      font-size: 11px;
+      line-height: 1.38;
+      color: rgba(244, 240, 220, 0.78);
+    }
+
+    .preset-group {
+      display: flex;
+      gap: 6px;
+    }
+
+    .preset-btn {
+      background: rgba(255, 248, 215, 0.08);
+      border: 1px solid rgba(226, 212, 148, 0.28);
+      color: #e8e0c0;
+      border-radius: 7px;
+      padding: 5px 10px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .preset-btn.active {
+      background: #e5d484;
+      color: #17150d;
+      border-color: #e5d484;
+    }
+
+    .settings-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 0;
+      border-top: 1px solid rgba(226, 212, 148, 0.14);
+      font-size: 12px;
+    }
+
+    .settings-row:last-of-type {
+      border-bottom: 1px solid rgba(226, 212, 148, 0.14);
+      margin-bottom: 16px;
+    }
+
+    .settings-control {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    input[type="range"] {
+      accent-color: #d8c46e;
+      width: 110px;
+      cursor: pointer;
+    }
+
+    .modal-btn-row {
+      display: flex;
+      gap: 10px;
+    }
+
+    .primary-btn {
+      flex: 2;
+      padding: 13px 18px;
+      border-radius: 12px;
+      border: none;
+      background: linear-gradient(135deg, #e5d484, #c5b15c);
+      color: #17150d;
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(212, 193, 106, 0.32);
+      transition: transform 0.12s, filter 0.15s;
+    }
+
+    .primary-btn:hover {
+      filter: brightness(1.06);
+    }
+
+    .primary-btn:active {
+      transform: scale(0.98);
+    }
+
+    .secondary-btn {
+      flex: 1;
+      padding: 13px 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(226, 212, 148, 0.38);
+      background: rgba(255, 248, 215, 0.08);
+      color: #f4eed0;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    .secondary-btn:hover {
+      background: rgba(255, 248, 215, 0.16);
+    }
+
+    #error-banner {
+      display: none;
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: rgba(180, 45, 45, 0.25);
+      border: 1px solid rgba(240, 100, 100, 0.5);
+      color: #ffd6d6;
+      font-size: 12px;
+    }
+
+    @media (max-width: 640px) {
+      .level-grid {
+        grid-template-columns: 1fr;
+      }
+      #controls-hint {
+        display: none;
+      }
+      #minimap-canvas {
+        width: 112px;
+        height: 112px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+  <div id="archival-overlay"></div>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div class="hud-top">
+      <div class="hud-badge">
+        <div class="hud-title-line">
+          <span class="rec-dot"></span>
+          <span id="hud-level-title">BACKROOMS 3D // LEVEL 0 — THE LOBBY</span>
+        </div>
+        <div class="hud-meta" id="hud-zone">SECTOR [0, 0] — ENTRY LOBBY</div>
+        <div class="hud-meta" id="hud-coords">POS: (0.0, 4.4) | EXIT: 64m | 60 FPS</div>
+        <div class="hud-objective" id="hud-objective">地図の切れ端: 0 / 5 枚収集 (5枚でレーダー解放)</div>
+      </div>
+
+      <div class="hud-right-stack">
+        <div class="hud-actions">
+          <button class="hud-btn" id="btn-toggle-map" title="Radar (M)">RADAR (LOCKED)</button>
+          <button class="hud-btn" id="btn-toggle-touch" title="Touch Controls">TOUCH</button>
+          <button class="hud-btn" id="btn-open-menu" title="Menu (Esc)">MENU</button>
+        </div>
+
+        <div id="minimap-card" class="hidden">
+          <canvas id="minimap-canvas" width="220" height="220"></canvas>
+          <div class="minimap-caption">RADAR (GREEN = EXIT DOOR)</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="hud-bottom">
+      <div id="controls-hint">
+        <span class="key-cap">W</span><span class="key-cap">A</span><span class="key-cap">S</span><span class="key-cap">D</span> 移動 &nbsp;|&nbsp;
+        <span class="key-cap">Mouse</span> / ドラッグ 視点 &nbsp;|&nbsp;
+        <span class="key-cap">Shift</span> 走る &nbsp;|&nbsp;
+        <span class="key-cap">E</span> 収集/調べる/脱出 &nbsp;|&nbsp;
+        <span class="key-cap">M</span> 地図 &nbsp;|&nbsp;
+        <span class="key-cap">Esc</span> メニュー
+      </div>
+    </div>
+  </div>
+
+  <!-- Center Reticle & Inspect Hint -->
+  <div id="reticle-wrap">
+    <div id="reticle"></div>
+    <div id="inspect-hint">[E] 調べる / COLLECT</div>
+  </div>
+
+  <div id="inspect-toast"></div>
+
+  <!-- iPad / Mobile Multi-Touch Controls -->
+  <div id="touch-controls">
+    <div id="touch-look-zone"></div>
+    <div id="joystick-zone">
+      <div id="joystick-knob"></div>
+    </div>
+    <div id="touch-action-group">
+      <button class="touch-action-btn" id="btn-touch-sprint">RUN<br>走る</button>
+      <button class="touch-action-btn" id="btn-touch-inspect">USE<br>収集/調べる</button>
+    </div>
+  </div>
+
+  <!-- Blackout / Game Over Screen -->
+  <div id="gameover-overlay">
+    <div class="gameover-kicker">SIGNAL LOST // ENTITY CONTACT</div>
+    <div class="gameover-title">意識が途絶えた</div>
+    <div class="gameover-desc">
+      Level 0の奥深くを徘徊する細長い人型実体に捕捉されました。視界が暗転し、再び湿ったカーペットの開始地点へと引き戻されます。
+    </div>
+    <button class="primary-btn" id="btn-respawn" style="max-width: 280px; flex: none;">開始地点から再開する</button>
+  </div>
+
+  <!-- Escape Victory Screen -->
+  <div id="victory-overlay">
+    <div class="victory-kicker">THRESHOLD BREACHED // LEVEL 37 EXIT</div>
+    <div class="gameover-title">全階層踏破・脱出成功</div>
+    <div class="gameover-desc">
+      Level 0・Level 1・Level 2・Level 37（Poolrooms）のすべての建築構造を探索し、水没回廊の非常扉から生還しました。
+    </div>
+    <button class="primary-btn" id="btn-play-again" style="max-width: 280px; flex: none;">Level 0 から再探索する</button>
+  </div>
+
+  <!-- Start / Level Select / Settings Modal -->
+  <div id="modal-overlay">
+    <div class="modal-card">
+      <div class="modal-kicker">BACKROOMS 3D // CANONICAL LEVEL RECONSTRUCTION</div>
+      <div class="modal-title">探索階層の選択 &amp; システム設定</div>
+      <div class="modal-desc">
+        各階層は原作Backrooms準拠の固有アルゴリズムで構築されています。各階層に散らばる <strong>地図の切れ端（5枚）</strong> を集めるとレーダーミニマップが解放され、<strong>脱出ドア（EXIT）</strong> から次の階層へ進めます。
+      </div>
+
+      <div class="level-grid" id="level-grid">
+        <button class="level-card selected" data-level="0">
+          <div class="level-card-tag">LEVEL 0 // THE LOBBY</div>
+          <div class="level-card-name">黄色い壁紙の屋内迷宮</div>
+          <div class="level-card-sub">柱のある広間・間仕切り室・アーチ開口部・長い蛍光灯廊下・レッドルーム異常区域。人型エンティティ低確率出現。</div>
+        </button>
+        <button class="level-card" data-level="1">
+          <div class="level-card-tag">LEVEL 1 // HABITABLE ZONE</div>
+          <div class="level-card-name">巨大コンクリート倉庫・地下駐車場</div>
+          <div class="level-card-sub">広大な打ち放しコンクリートホール、駐車区画ライン、水たまり、積載クレート、鉄骨H鋼梁。</div>
+        </button>
+        <button class="level-card" data-level="2">
+          <div class="level-card-tag">LEVEL 2 // PIPE DREAMS</div>
+          <div class="level-card-name">45度屈曲・高圧配管保守通路</div>
+          <div class="level-card-sub">45度の斜め曲がり角と5m単位の狭隘トンネル、密集した金属蒸気パイプ、赤バルブ、配電盤と裸電球。</div>
+        </button>
+        <button class="level-card" data-level="37">
+          <div class="level-card-tag">LEVEL 37 // SUBLIMITY (POOLROOMS)</div>
+          <div class="level-card-name">白タイルの水没プール回廊</div>
+          <div class="level-card-sub">規則的プール・長い水路・段差プール槽・水中階段・円柱タイル柱と揺らめく青緑色の水面。</div>
+        </button>
+      </div>
+
+      <div class="settings-row">
+        <span>グラフィック品質 (Graphics Quality)</span>
+        <div class="preset-group" id="quality-group">
+          <button class="preset-btn" data-q="LOW">LOW</button>
+          <button class="preset-btn" data-q="MEDIUM">MEDIUM</button>
+          <button class="preset-btn active" data-q="HIGH">HIGH</button>
+        </div>
+      </div>
+
+      <div class="settings-row">
+        <span>画面の明るさ (Exposure / Brightness)</span>
+        <div class="settings-control">
+          <input type="range" id="slider-exposure" min="72" max="150" value="100" />
+          <span id="val-exposure" style="font-family:monospace;width:42px;">1.00</span>
+        </div>
+      </div>
+
+      <div class="settings-row">
+        <span>マスター音量 (Master Volume)</span>
+        <div class="settings-control">
+          <input type="range" id="slider-volume" min="0" max="100" value="80" />
+          <span id="val-volume" style="font-family:monospace;width:42px;">80%</span>
+        </div>
+      </div>
+
+      <div class="settings-row">
+        <span>視点感度 (Look Sensitivity)</span>
+        <div class="settings-control">
+          <input type="range" id="slider-sens" min="40" max="200" value="100" />
+          <span id="val-sens" style="font-family:monospace;width:42px;">1.0x</span>
+        </div>
+      </div>
+
+      <div class="modal-btn-row">
+        <button class="primary-btn" id="btn-start">START EXPLORATION / 探索開始</button>
+        <button class="secondary-btn" id="btn-reset-spawn">RETURN [0,0]</button>
+      </div>
+      <div id="error-banner"></div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      if (typeof THREE === 'undefined') {
+        const banner = document.getElementById('error-banner');
+        banner.style.display = 'block';
+        banner.textContent = 'Three.js r128 の読み込みに失敗しました。ネットワーク接続を確認してください。';
+        return;
+      }
+
+      // =========================================================================
+      // 1. ARCHITECTURAL CONSTANTS & CANONICAL LEVEL CONFIGURATIONS
+      // =========================================================================
+      const CHUNK_SIZE = 16.0;
+      const ACTIVE_RADIUS = 4; // 9x9 grid = 81 chunks = 144m x 144m active visibility
+      const FLOOR_Y = 0.00;
+      const EYE_HEIGHT = 1.68;
+      const PLAYER_RADIUS = 0.34;
+      const WALL_THICKNESS = 0.42;
+
+      const SPAWN_POS = new THREE.Vector3(0.0, EYE_HEIGHT, 4.4);
+      const SPAWN_YAW = 0.0;
+      const SPAWN_PITCH = 0.0;
+
+      const LEVEL_CONFIGS = {
+        0: {
+          id: 0,
+          nextLevel: 1,
+          title: 'BACKROOMS 3D // LEVEL 0 — THE LOBBY',
+          ceilingY: 3.05,
+          bgColor: '#b5aa72',
+          hemiSky: '#f3eed8',
+          hemiGround: '#8a7954',
+          hemiIntensity: 0.32,
+          lightColor: '#fff6de',
+          lightIntensity: 0.88,
+          lightDistance: 13.8,
+          exitPos: new THREE.Vector3(0.0, 0.0, -64.0),
+          fragments: [
+            { x: 4.8,  z: -2.5,  label: '地図の切れ端 I (柱の広間)' },
+            { x: -16.0, z: -12.0, label: '地図の切れ端 II (アーチ回廊)' },
+            { x: 16.0, z: -28.0, label: '地図の切れ端 III (間仕切りオフィス)' },
+            { x: -12.0, z: -48.0, label: '地図の切れ端 IV (レッドルーム付近)' },
+            { x: 14.0, z: -58.0, label: '地図の切れ端 V (最深部連絡通路)' }
+          ]
+        },
+        1: {
+          id: 1,
+          nextLevel: 2,
+          title: 'BACKROOMS 3D // LEVEL 1 — HABITABLE ZONE',
+          ceilingY: 4.40,
+          bgColor: '#696d6a',
+          hemiSky: '#d4dcd9',
+          hemiGround: '#4a4e4b',
+          hemiIntensity: 0.28,
+          lightColor: '#eef4f5',
+          lightIntensity: 0.84,
+          lightDistance: 17.5,
+          exitPos: new THREE.Vector3(48.0, 0.0, -48.0),
+          fragments: [
+            { x: -5.5, z: -6.0,  label: '倉庫区画図 I (地下駐車場ベイ)' },
+            { x: 16.0, z: -16.0, label: '倉庫区画図 II (積載プラットフォーム)' },
+            { x: 32.0, z: -8.0,  label: '倉庫区画図 III (鉄骨物流ホール)' },
+            { x: 16.0, z: -44.0, label: '倉庫区画図 IV (連絡スロープ通路)' },
+            { x: 44.0, z: -34.0, label: '倉庫区画図 V (非常搬出口前室)' }
+          ]
+        },
+        2: {
+          id: 2,
+          nextLevel: 37,
+          title: 'BACKROOMS 3D // LEVEL 2 — PIPE DREAMS',
+          ceilingY: 2.85,
+          bgColor: '#4c4439',
+          hemiSky: '#c4aa86',
+          hemiGround: '#382f26',
+          hemiIntensity: 0.20,
+          lightColor: '#ffd49e',
+          lightIntensity: 0.72,
+          lightDistance: 13.0,
+          exitPos: new THREE.Vector3(-48.0, 0.0, -64.0),
+          fragments: [
+            { x: 0.0,   z: -14.0, label: '配管保守図 I (蒸気バルブ分岐)' },
+            { x: -16.0, z: -24.0, label: '配管保守図 II (45度斜めダクト)' },
+            { x: -32.0, z: -32.0, label: '配管保守図 III (ボイラー点検室)' },
+            { x: -24.0, z: -52.0, label: '配管保守図 IV (高圧パイプ回廊)' },
+            { x: -46.0, z: -54.0, label: '配管保守図 V (隔壁ハッチ前)' }
+          ]
+        },
+        37: {
+          id: 37,
+          nextLevel: 'VICTORY',
+          title: 'BACKROOMS 3D // LEVEL 37 — SUBLIMITY',
+          ceilingY: 4.20,
+          bgColor: '#86c2b6',
+          hemiSky: '#e8fcf8',
+          hemiGround: '#358e80',
+          hemiIntensity: 0.38,
+          lightColor: '#f4fffc',
+          lightIntensity: 0.96,
+          lightDistance: 17.0,
+          exitPos: new THREE.Vector3(0.0, 0.0, -64.0),
+          fragments: [
+            { x: 4.5,   z: -4.5,  label: '水没回廊図 I (天窓アトリウム)' },
+            { x: -16.0, z: -16.0, label: '水没回廊図 II (段差タイル水槽)' },
+            { x: 16.0,  z: -32.0, label: '水没回廊図 III (長いタイル水路)' },
+            { x: -16.0, z: -48.0, label: '水没回廊図 IV (円柱水没広間)' },
+            { x: 4.0,   z: -56.0, label: '水没回廊図 V (最奥プール階段)' }
+          ]
+        }
+      };
+
+      let currentLevelId = 0;
+      let qualityPreset = 'HIGH';
+      const BASE_EXPOSURE = 0.76;
+
+      // =========================================================================
+      // 2. RENDERER, SCENE & CRISP ZERO-FOG LONG-DISTANCE VISIBILITY
+      // =========================================================================
+      const container = document.getElementById('canvas-container');
+      const renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        powerPreference: 'high-performance',
+        stencil: false
+      });
+      renderer.domElement.id = 'gl-canvas';
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = BASE_EXPOSURE;
+      renderer.physicallyCorrectLights = false;
+      container.appendChild(renderer.domElement);
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(LEVEL_CONFIGS[0].bgColor);
+      scene.fog = null; // No fog so distant corridors, arches, and rooms stay completely clear
+
+      const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.08, 260);
+      camera.rotation.order = 'YXZ';
+      camera.position.copy(SPAWN_POS);
+      camera.rotation.set(SPAWN_PITCH, SPAWN_YAW, 0);
+
+      const ambientLight = new THREE.AmbientLight('#f6f1dc', 0.10);
+      scene.add(ambientLight);
+
+      const hemiLight = new THREE.HemisphereLight('#f3eed8', '#8a7954', 0.32);
+      hemiLight.position.set(0, 4.0, 0);
+      scene.add(hemiLight);
+
+      const dirFill = new THREE.DirectionalLight('#fff5db', 0.12);
+      dirFill.position.set(10, 14, 8);
+      scene.add(dirFill);
+
+      // Dynamic 16-PointLight Pool with physical decay = 2.0
+      const LIGHT_POOL_SIZE = 16;
+      const lightPool = [];
+      for (let i = 0; i < LIGHT_POOL_SIZE; i++) {
+        const pl = new THREE.PointLight('#fff6de', 0.88, 13.8, 2.0);
+        pl.position.set(0, 2.88, 0);
+        scene.add(pl);
+        lightPool.push(pl);
+      }
+
+      // =========================================================================
+      // 3. PROCEDURAL PBR TEXTURES (ALBEDO + NORMAL + ANISOTROPIC FILTERING)
+      // =========================================================================
+      const allManagedTextures = [];
+      let currentAnisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy());
+
+      function makeTexture(canvas, isColor = true, repeatX = 1, repeatY = 1) {
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(repeatX, repeatY);
+        tex.anisotropy = currentAnisotropy;
+        if (isColor) tex.encoding = THREE.sRGBEncoding;
+        tex.needsUpdate = true;
+        allManagedTextures.push(tex);
+        return tex;
+      }
+
+      function heightToNormalCanvas(heightCanvas, strength = 2.2) {
+        const w = heightCanvas.width;
+        const h = heightCanvas.height;
+        const src = heightCanvas.getContext('2d').getImageData(0, 0, w, h).data;
+        const out = document.createElement('canvas');
+        out.width = w;
+        out.height = h;
+        const octx = out.getContext('2d');
+        const img = octx.createImageData(w, h);
+        const dst = img.data;
+
+        for (let y = 0; y < h; y++) {
+          const ym = (y - 1 + h) % h;
+          const yp = (y + 1) % h;
+          for (let x = 0; x < w; x++) {
+            const xm = (x - 1 + w) % w;
+            const xp = (x + 1) % w;
+            const hL = src[(y * w + xm) * 4] / 255.0;
+            const hR = src[(y * w + xp) * 4] / 255.0;
+            const hU = src[(ym * w + x) * 4] / 255.0;
+            const hD = src[(yp * w + x) * 4] / 255.0;
+            const dx = (hL - hR) * strength;
+            const dy = (hU - hD) * strength;
+            const dz = 1.0;
+            const inv = 1.0 / Math.sqrt(dx * dx + dy * dy + dz * dz);
+            const idx = (y * w + x) * 4;
+            dst[idx]     = Math.round((dx * inv * 0.5 + 0.5) * 255);
+            dst[idx + 1] = Math.round((dy * inv * 0.5 + 0.5) * 255);
+            dst[idx + 2] = Math.round((dz * inv * 0.5 + 0.5) * 255);
+            dst[idx + 3] = 255;
+          }
+        }
+        octx.putImageData(img, 0, 0);
+        return out;
+      }
+
+      // 3A. Level 0 Classic Yellow-Olive Damask Wallpaper + Vertical Seam
+      function buildLevel0WallpaperPBR(baseHex = '#cec076', motifRgba = 'rgba(146, 132, 66, 0.42)') {
+        const s = 512;
+        const c = document.createElement('canvas');
+        c.width = c.height = s;
+        const ctx = c.getContext('2d');
+
+        const h = document.createElement('canvas');
+        h.width = h.height = s;
+        const hctx = h.getContext('2d');
+
+        ctx.fillStyle = baseHex;
+        ctx.fillRect(0, 0, s, s);
+        hctx.fillStyle = '#808080';
+        hctx.fillRect(0, 0, s, s);
+
+        for (let i = 0; i < 14000; i++) {
+          const x = Math.random() * s;
+          const y = Math.random() * s;
+          const dark = Math.random() > 0.5;
+          ctx.fillStyle = dark ? 'rgba(90, 75, 40, 0.08)' : 'rgba(244, 236, 180, 0.08)';
+          ctx.fillRect(x, y, 1.2, 1.2);
+          hctx.fillStyle = dark ? 'rgba(110,110,110,0.16)' : 'rgba(148,148,148,0.16)';
+          hctx.fillRect(x, y, 1.2, 1.2);
+        }
+
+        const cols = 4, rows = 4;
+        const cw = s / cols, ch = s / rows;
+        for (let gx = 0; gx < cols; gx++) {
+          const cx = (gx + 0.5) * cw;
+          const sx = gx * cw;
+          for (let sy = 4; sy < s; sy += 8) {
+            ctx.fillStyle = motifRgba;
+            ctx.fillRect(sx + 3, sy, 2, 3);
+            ctx.fillRect(sx + cw - 5, sy + 4, 2, 3);
+          }
+          for (let gy = 0; gy < rows; gy++) {
+            const cy = (gy + 0.5) * ch + (gx % 2 === 1 ? ch * 0.5 : 0);
+            const drawMotif = (oy) => {
+              const my = cy + oy;
+              ctx.strokeStyle = motifRgba;
+              ctx.lineWidth = 2.0;
+              ctx.beginPath();
+              ctx.moveTo(cx, my - 34);
+              ctx.bezierCurveTo(cx + 22, my - 18, cx + 22, my + 18, cx, my + 34);
+              ctx.bezierCurveTo(cx - 22, my + 18, cx - 22, my - 18, cx, my - 34);
+              ctx.stroke();
+
+              hctx.strokeStyle = 'rgba(186, 186, 186, 0.55)';
+              hctx.lineWidth = 2.2;
+              hctx.beginPath();
+              hctx.moveTo(cx, my - 34);
+              hctx.bezierCurveTo(cx + 22, my - 18, cx + 22, my + 18, cx, my + 34);
+              hctx.bezierCurveTo(cx - 22, my + 18, cx - 22, my - 18, cx, my - 34);
+              hctx.stroke();
+
+              ctx.fillStyle = motifRgba;
+              ctx.beginPath();
+              ctx.moveTo(cx, my - 18);
+              ctx.lineTo(cx + 10, my);
+              ctx.lineTo(cx, my + 18);
+              ctx.lineTo(cx - 10, my);
+              ctx.closePath();
+              ctx.fill();
+            };
+            drawMotif(0);
+            if (cy > s - ch * 0.6) drawMotif(-s);
+          }
+        }
+
+        ctx.fillStyle = 'rgba(85, 72, 36, 0.28)';
+        ctx.fillRect(0, 0, 2, s);
+        hctx.fillStyle = 'rgba(62, 62, 62, 0.65)';
+        hctx.fillRect(0, 0, 2, s);
+
+        return {
+          map: makeTexture(c, true, 2.4, 2.4),
+          normalMap: makeTexture(heightToNormalCanvas(h, 2.2), false, 2.4, 2.4)
+        };
+      }
+
+      // 3B. Level 0 Ribbed Partition Wallpaper
+      function buildLevel0RibbedPBR() {
+        const s = 512;
+        const c = document.createElement('canvas');
+        c.width = c.height = s;
+        const ctx = c.getContext('2d');
+        const h = document.createElement('canvas');
+        h.width = h.height = s;
+        const hctx = h.getContext('2d');
+
+        ctx.fillStyle = '#c9be74';
+        ctx.fillRect(0, 0, s, s);
+        hctx.fillStyle = '#808080';
+        hctx.fillRect(0, 0, s, s);
+
+        for (let x = 0; x < s; x += 4) {
+          const major = x % 16 === 0;
+          ctx.fillStyle = major ? 'rgba(144, 132, 64, 0.35)' : 'rgba(162, 150, 80, 0.18)';
+          ctx.fillRect(x, 0, 1.5, s);
+          hctx.fillStyle = major ? 'rgba(184, 184, 184, 0.55)' : 'rgba(154, 154, 154, 0.3)';
+          hctx.fillRect(x, 0, 1.5, s);
+        }
+
+        return {
+          map: makeTexture(c, true, 2.4, 2.4),
+          normalMap: makeTexture(heightToNormalCanvas(h, 2.4), false, 2.4, 2.4)
+        };
+      }
+
+      // 3C. Level 0 Loop-Pile Beige Carpet
+      function buildLevel0CarpetPBR() {
+        const s = 512;
+        const c = document.createElement('canvas');
+        c.width = c.height = s;
+        const ctx = c.getContext('2d');
+        const h = document.createElement('canvas');
+        h.width = h.height = s;
+        const hctx = h.getContext('2d');
+
+        ctx.fillStyle = '#9b8450';
+        ctx.fillRect(0, 0, s, s);
+        hctx.fillStyle = '#787878';
+        hctx.fillRect(0, 0, s, s);
+
+        for (let i = 0; i < 36; i++) {
+          const x = Math.random() * s;
+          const y = Math.random() * s;
+          const r = 28 + Math.random() * 64;
+          const grad = ctx.createRadialGradient(x, y, 2, x, y, r);
+          grad.addColorStop(0, Math.random() > 0.45 ? 'rgba(116,96,54,0.14)' : 'rgba(176,154,102,0.12)');
+          grad.addColorStop(1, 'rgba(155,132,80,0)');
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, s, s);
+        }
+
+        const step = 4;
+        for (let y = 0; y < s; y += step) {
+          for (let x = 0; x < s; x += step) {
+            const j = (Math.random() - 0.5) * 24;
+            ctx.fillStyle = `rgb(${(155 + j) | 0}, ${(132 + j * 0.85) | 0}, ${(80 + j * 0.65) | 0})`;
+            ctx.fillRect(x, y, step - 0.5, step - 0.5);
+            const hv = Math.min(255, Math.max(40, (130 + j * 2.6) | 0));
+            hctx.fillStyle = `rgb(${hv},${hv},${hv})`;
+            hctx.fillRect(x, y, step - 1, step - 1);
+          }
+        }
+
+        return {
+          map: makeTexture(c, true, 6.4, 6.4),
+          normalMap: makeTexture(heightToNormalCanvas(h, 2.8), false, 6.4, 6.4)
+        };
+      }
+
+      // 3D. Level 0 Acoustic Ceiling Tile
+      function buildAcousticTilePBR() {
+        const s = 256;
+        const c = document.createElement('canvas');
+        c.width = c.height = s;
+        const ctx = c.getContext('2d');
+        const h = document.createElement('canvas');
+        h.width = h.height = s;
+        const hctx = h.getContext('2d');
+
+        ctx.fillStyle = '#ddd8be';
+        ctx.fillRect(0, 0, s, s);
+        hctx.fillStyle = '#909090';
+        hctx.fillRect(0, 0, s, s);
+
+        for (let i = 0; i < 360; i++) {
+          const x = 6 + Math.random() * (s - 12);
+          const y = 6 + Math.random() * (s - 12);
+          const len = 1 + Math.random() * 4;
+          ctx.fillStyle = 'rgba(115, 110, 92, 0.55)';
+          ctx.fillRect(x, y, 1.4, len);
+          hctx.fillStyle = '#252525';
+          hctx.fillRect(x, y, 1.5, len);
+        }
+
+        ctx.strokeStyle = 'rgba(122, 118, 98, 0.52)';
+        ctx.lineWidth = 5;
+        ctx.strokeRect(2.5, 2.5, s - 5, s - 5);
+
+        return {
+          map: makeTexture(c, true, 12.8, 12.8),
+          normalMap: makeTexture(heightToNormalCanvas(h, 2.5), false, 12.8, 12.8)
+        };
+      }
+
+      // 3E. Level 1 & Level 2 Industrial Poured Concrete + Parking Bay Markings
+      function buildConcretePBR(baseHex, repeat = 3.2, withJoints = true, parkingLines = false) {
+        const s = 512;
+        const c = document.createElement('canvas');
+        c.width = c.height = s;
+        const ctx = c.getContext('2d');
+        const h = document.createElement('canvas');
+        h.width = h.height = s;
+        const hctx = h.getContext('2d');
+
+        ctx.fillStyle = baseHex;
+        ctx.fillRect(0, 0, s, s);
+        hctx.fillStyle = '#808080';
+        hctx.fillRect(0, 0, s, s);
+
+        for (let i = 0; i < 90; i++) {
+          const x = Math.random() * s;
+          const y = Math.random() * s;
+          const r = 16 + Math.random() * 54;
+          const grad = ctx.createRadialGradient(x, y, 2, x, y, r);
+          grad.addColorStop(0, Math.random() > 0.5 ? 'rgba(30,32,30,0.13)' : 'rgba(220,225,220,0.09)');
+          grad.addColorStop(1, 'rgba(120,120,120,0)');
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, s, s);
+        }
+
+        for (let i = 0; i < 14000; i++) {
+          const x = Math.random() * s;
+          const y = Math.random() * s;
+          const dark = Math.random() > 0.5;
+          ctx.fillStyle = dark ? 'rgba(20,22,20,0.11)' : 'rgba(235,238,235,0.09)';
+          ctx.fillRect(x, y, 1.5, 1.5);
+          hctx.fillStyle = dark ? 'rgba(95,95,95,0.22)' : 'rgba(162,162,162,0.22)';
+          hctx.fillRect(x, y, 1.5, 1.5);
+        }
+
+        if (withJoints) {
+          ctx.strokeStyle = 'rgba(35, 38, 36, 0.36)';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(1.5, 1.5, s - 3, s - 3);
+          ctx.beginPath();
+          ctx.moveTo(0, s * 0.5);
+          ctx.lineTo(s, s * 0.5);
+          ctx.moveTo(s * 0.5, 0);
+          ctx.lineTo(s * 0.5, s);
+          ctx.stroke();
+
+          hctx.strokeStyle = '#383838';
+          hctx.lineWidth = 3;
+          hctx.strokeRect(1.5, 1.5, s - 3, s - 3);
+        }
+
+        if (parkingLines) {
+          // Faded yellow & white subterranean parking bay stripes
+          ctx.fillStyle = 'rgba(218, 190, 74, 0.34)';
+          ctx.fillRect(14, 24, 10, s - 48);
+          ctx.fillRect(s - 24, 24, 10, s - 48);
+          ctx.fillStyle = 'rgba(230, 232, 224, 0.24)';
+          ctx.fillRect(s * 0.5 - 4, 40, 8, 90);
+          ctx.fillRect(s * 0.5 - 4, s - 130, 8, 90);
+        }
+
+        return {
+          map: makeTexture(c, true, repeat, repeat),
+          normalMap: makeTexture(heightToNormalCanvas(h, 2.6), false, repeat, repeat)
+        };
+      }
+
+      // 3F. Level 2 Aged Industrial Brick PBR (Canonical Brick + Concrete Mix)
+      function buildAgedBrickPBR() {
+        const s = 512;
+        const c = document.createElement('canvas');
+        c.width = c.height = s;
+        const ctx = c.getContext('2d');
+        const h = document.createElement('canvas');
+        h.width = h.height = s;
+        const hctx = h.getContext('2d');
+
+        ctx.fillStyle = '#4a433d';
+        ctx.fillRect(0, 0, s, s);
+        hctx.fillStyle = '#383838';
+        hctx.fillRect(0, 0, s, s);
+
+        const rows = 16;
+        const cols = 8;
+        const bh = s / rows;
+        const bw = s / cols;
+
+        for (let r = 0; r < rows; r++) {
+          const offset = (r % 2) * (bw * 0.5);
+          for (let col = -1; col <= cols; col++) {
+            const x = col * bw + offset + 2;
+            const y = r * bh + 2;
+            const tone = 82 + Math.floor(Math.random() * 28);
+            ctx.fillStyle = `rgb(${tone + 14}, ${tone - 4}, ${tone - 12})`;
+            ctx.fillRect(x, y, bw - 4, bh - 4);
+            hctx.fillStyle = '#c4c4c4';
+            hctx.fillRect(x, y, bw - 4, bh - 4);
+          }
+        }
+
+        return {
+          map: makeTexture(c, true, 2.6, 2.6),
+          normalMap: makeTexture(heightToNormalCanvas(h, 2.8), false, 2.6, 2.6)
+        };
+      }
+
+      // 3G. Level 37 Poolrooms Square Ceramic Tile PBR
+      function buildPoolTilePBR(repeatX = 4.0, repeatY = 4.0, tint = '#eefaf6') {
+        const s = 512;
+        const c = document.createElement('canvas');
+        c.width = c.height = s;
+        const ctx = c.getContext('2d');
+        const h = document.createElement('canvas');
+        h.width = h.height = s;
+        const hctx = h.getContext('2d');
+
+        ctx.fillStyle = '#3c5e58';
+        ctx.fillRect(0, 0, s, s);
+        hctx.fillStyle = '#282828';
+        hctx.fillRect(0, 0, s, s);
+
+        const grid = 8;
+        const cell = s / grid;
+        const grout = 3.5;
+
+        for (let gy = 0; gy < grid; gy++) {
+          for (let gx = 0; gx < grid; gx++) {
+            const x = gx * cell + grout * 0.5;
+            const y = gy * cell + grout * 0.5;
+            const w = cell - grout;
+
+            const shade = (Math.random() - 0.5) * 10;
+            ctx.fillStyle = tint;
+            ctx.fillRect(x, y, w, w);
+
+            ctx.fillStyle = shade > 0 ? `rgba(255,255,255,${shade * 0.012})` : `rgba(40,95,85,${-shade * 0.012})`;
+            ctx.fillRect(x, y, w, w);
+
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(x + 1, y + 1, w - 2, w - 2);
+
+            hctx.fillStyle = '#d8d8d8';
+            hctx.fillRect(x, y, w, w);
+            hctx.fillStyle = '#f2f2f2';
+            hctx.fillRect(x + 2, y + 2, w - 4, w - 4);
+          }
+        }
+
+        return {
+          map: makeTexture(c, true, repeatX, repeatY),
+          normalMap: makeTexture(heightToNormalCanvas(h, 3.0), false, repeatX, repeatY)
+        };
+      }
+
+      // 3H. Grounded Ambient Occlusion Contact Shadow Texture
+      function buildContactShadowTexture() {
+        const s = 256;
+        const c = document.createElement('canvas');
+        c.width = c.height = s;
+        const ctx = c.getContext('2d');
+        ctx.clearRect(0, 0, s, s);
+        const grad = ctx.createRadialGradient(s / 2, s / 2, s * 0.22, s / 2, s / 2, s * 0.5);
+        grad.addColorStop(0.0, 'rgba(18, 15, 9, 0.54)');
+        grad.addColorStop(0.55, 'rgba(18, 15, 9, 0.22)');
+        grad.addColorStop(1.0, 'rgba(18, 15, 9, 0.0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, s, s);
+        const tex = new THREE.CanvasTexture(c);
+        tex.encoding = THREE.sRGBEncoding;
+        return tex;
+      }
+
+      const l0WallPBR = buildLevel0WallpaperPBR();
+      const l0RedRoomPBR = buildLevel0WallpaperPBR('#9e4e44', 'rgba(84, 28, 22, 0.48)');
+      const l0RibbedPBR = buildLevel0RibbedPBR();
+      const l0CarpetPBR = buildLevel0CarpetPBR();
+      const l0CeilingPBR = buildAcousticTilePBR();
+
+      const l1WallPBR = buildConcretePBR('#8f9490', 2.4, true, false);
+      const l1FloorPBR = buildConcretePBR('#686d6a', 2.0, true, true);
+      const l2WallPBR = buildConcretePBR('#6d655b', 2.6, true, false);
+      const l2BrickPBR = buildAgedBrickPBR();
+      const l2FloorPBR = buildConcretePBR('#544d45', 5.6, true, false);
+
+      const poolWallTilePBR = buildPoolTilePBR(3.2, 2.4, '#eefaf6');
+      const poolFloorTilePBR = buildPoolTilePBR(8.0, 8.0, '#dff5ef');
+      const contactShadowTex = buildContactShadowTexture();
+
+      // =========================================================================
+      // 4. DISTINCT LEVEL MATERIAL SETS (BALANCED MATTE ROUGHNESS)
+      // =========================================================================
+      const MATS = {
+        // Level 0 Materials
+        l0Wall: new THREE.MeshStandardMaterial({ map: l0WallPBR.map, normalMap: l0WallPBR.normalMap, normalScale: new THREE.Vector2(0.75, 0.75), roughness: 0.92, metalness: 0.0, side: THREE.DoubleSide }),
+        l0Ribbed: new THREE.MeshStandardMaterial({ map: l0RibbedPBR.map, normalMap: l0RibbedPBR.normalMap, normalScale: new THREE.Vector2(0.78, 0.78), roughness: 0.92, metalness: 0.0, side: THREE.DoubleSide }),
+        l0RedWall: new THREE.MeshStandardMaterial({ map: l0RedRoomPBR.map, normalMap: l0RedRoomPBR.normalMap, normalScale: new THREE.Vector2(0.78, 0.78), roughness: 0.91, metalness: 0.0, side: THREE.DoubleSide }),
+        l0Carpet: new THREE.MeshStandardMaterial({ map: l0CarpetPBR.map, normalMap: l0CarpetPBR.normalMap, normalScale: new THREE.Vector2(0.92, 0.92), roughness: 0.97, metalness: 0.0, side: THREE.DoubleSide }),
+        l0Baseboard: new THREE.MeshStandardMaterial({ color: '#d6ceb2', roughness: 0.72, metalness: 0.0, side: THREE.DoubleSide }),
+        l0BaseLip: new THREE.MeshStandardMaterial({ color: '#877c52', roughness: 0.78, metalness: 0.02, side: THREE.DoubleSide }),
+        l0Ceiling: new THREE.MeshStandardMaterial({ map: l0CeilingPBR.map, normalMap: l0CeilingPBR.normalMap, normalScale: new THREE.Vector2(0.80, 0.80), roughness: 0.93, metalness: 0.0, side: THREE.DoubleSide }),
+        l0TBar: new THREE.MeshStandardMaterial({ color: '#bcb8a6', roughness: 0.48, metalness: 0.50, side: THREE.DoubleSide }),
+
+        // Level 1 Warehouse & Subterranean Parking Materials
+        l1Wall: new THREE.MeshStandardMaterial({ map: l1WallPBR.map, normalMap: l1WallPBR.normalMap, normalScale: new THREE.Vector2(0.80, 0.80), roughness: 0.92, metalness: 0.02, side: THREE.DoubleSide }),
+        l1Floor: new THREE.MeshStandardMaterial({ map: l1FloorPBR.map, normalMap: l1FloorPBR.normalMap, normalScale: new THREE.Vector2(0.75, 0.75), roughness: 0.86, metalness: 0.04, side: THREE.DoubleSide }),
+        l1Stripe: new THREE.MeshStandardMaterial({ color: '#bfa038', roughness: 0.72, metalness: 0.06, side: THREE.DoubleSide }),
+        l1Steel: new THREE.MeshStandardMaterial({ color: '#494f51', roughness: 0.50, metalness: 0.68, side: THREE.DoubleSide }),
+        l1Crate: new THREE.MeshStandardMaterial({ color: '#7a6345', roughness: 0.85, metalness: 0.05, side: THREE.DoubleSide }),
+        l1Puddle: new THREE.MeshStandardMaterial({ color: '#394142', roughness: 0.14, metalness: 0.35, transparent: true, opacity: 0.72, side: THREE.DoubleSide }),
+
+        // Level 2 Pipe Dreams Materials
+        l2Wall: new THREE.MeshStandardMaterial({ map: l2WallPBR.map, normalMap: l2WallPBR.normalMap, normalScale: new THREE.Vector2(0.88, 0.88), roughness: 0.93, metalness: 0.03, side: THREE.DoubleSide }),
+        l2Brick: new THREE.MeshStandardMaterial({ map: l2BrickPBR.map, normalMap: l2BrickPBR.normalMap, normalScale: new THREE.Vector2(0.88, 0.88), roughness: 0.92, metalness: 0.02, side: THREE.DoubleSide }),
+        l2Floor: new THREE.MeshStandardMaterial({ map: l2FloorPBR.map, normalMap: l2FloorPBR.normalMap, normalScale: new THREE.Vector2(0.84, 0.84), roughness: 0.88, metalness: 0.05, side: THREE.DoubleSide }),
+        l2PipeRust: new THREE.MeshStandardMaterial({ color: '#6b4534', roughness: 0.58, metalness: 0.64, side: THREE.DoubleSide }),
+        l2PipeSteel: new THREE.MeshStandardMaterial({ color: '#75797b', roughness: 0.42, metalness: 0.78, side: THREE.DoubleSide }),
+        l2ValveRed: new THREE.MeshStandardMaterial({ color: '#9e362c', roughness: 0.48, metalness: 0.45, side: THREE.DoubleSide }),
+        l2LampWarm: new THREE.MeshStandardMaterial({ color: '#ffdfad', emissive: new THREE.Color('#ffbe6b'), emissiveIntensity: 1.15, roughness: 0.35, side: THREE.DoubleSide }),
+
+        // Level 37 Poolrooms Ceramic Tile & Water Materials
+        poolTileWall: new THREE.MeshStandardMaterial({ map: poolWallTilePBR.map, normalMap: poolWallTilePBR.normalMap, normalScale: new THREE.Vector2(0.72, 0.72), roughness: 0.36, metalness: 0.04, side: THREE.DoubleSide }),
+        poolTileFloor: new THREE.MeshStandardMaterial({ map: poolFloorTilePBR.map, normalMap: poolFloorTilePBR.normalMap, normalScale: new THREE.Vector2(0.68, 0.68), roughness: 0.34, metalness: 0.04, side: THREE.DoubleSide }),
+        poolCeiling: new THREE.MeshStandardMaterial({ color: '#b8dcd2', roughness: 0.68, metalness: 0.02, side: THREE.DoubleSide }),
+        poolWater: new THREE.MeshStandardMaterial({
+          color: '#24a690',
+          emissive: new THREE.Color('#0a4239'),
+          emissiveIntensity: 0.24,
+          roughness: 0.14,
+          metalness: 0.28,
+          transparent: true,
+          opacity: 0.68,
+          side: THREE.DoubleSide
+        }),
+
+        // Shared Fixtures & Collectibles
+        trofferFrame: new THREE.MeshStandardMaterial({ color: '#c4c2b6', roughness: 0.45, metalness: 0.55, side: THREE.DoubleSide }),
+        trofferLens: new THREE.MeshStandardMaterial({ color: '#fffdf4', emissive: new THREE.Color('#fff5d8'), emissiveIntensity: 1.15, roughness: 0.35, side: THREE.DoubleSide }),
+        outletPlate: new THREE.MeshStandardMaterial({ color: '#d4ccb0', roughness: 0.55, metalness: 0.04, side: THREE.DoubleSide }),
+        contactShadow: new THREE.MeshBasicMaterial({ map: contactShadowTex, transparent: true, depthWrite: false, side: THREE.DoubleSide }),
+        exitDoorLeaf: new THREE.MeshStandardMaterial({ color: '#3b4a42', roughness: 0.42, metalness: 0.65, side: THREE.DoubleSide }),
+        exitPortalGlow: new THREE.MeshStandardMaterial({ color: '#9cf5c4', emissive: new THREE.Color('#32cc72'), emissiveIntensity: 1.35, roughness: 0.28, side: THREE.DoubleSide }),
+        fragmentGlow: new THREE.MeshStandardMaterial({ color: '#fff7d4', emissive: new THREE.Color('#e8c85a'), emissiveIntensity: 1.25, roughness: 0.45, side: THREE.DoubleSide })
+      };
+
+      // =========================================================================
+      // 5. FOUR INDEPENDENT CANONICAL LEVEL ARCHITECTURE GENERATORS
+      // =========================================================================
+      const levelChunkCaches = {
+        0: new Map(),
+        1: new Map(),
+        2: new Map(),
+        37: new Map()
+      };
+
+      function hash2D(cx, cz, salt = 0) {
+        let h = Math.imul(cx, 374761393) + Math.imul(cz, 668265263) + Math.imul(salt, 1442695041);
+        h = (h ^ (h >>> 13)) >>> 0;
+        h = Math.imul(h, 1274126177) >>> 0;
+        return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+      }
+
+      const LEVEL_ARCHETYPE_LABELS = {
+        0: [
+          'ARCHED GALLERY (連続アーチ回廊)',
+          'PILLARED COMMERCIAL HALL (四角柱広間)',
+          'PARTITIONED OFFICE SUITE (間仕切りオフィス群)',
+          'LONG FLUORESCENT CORRIDOR (長距離蛍光灯通路)',
+          'SUNKEN BASIN ROOM (段差フロア異常室)',
+          'RED ROOM ANOMALY (レッドルーム変質区画)'
+        ],
+        1: [
+          'SUBTERRANEAN PARKING DECK (地下駐車場デッキ)',
+          'LOGISTICS WAREHOUSE BAY (物流倉庫荷捌き区画)',
+          'STEEL TRUSS STORAGE HALL (鉄骨梁保管ホール)',
+          'RAMP & LOADING CORRIDOR (連絡ランプ通路)'
+        ],
+        2: [
+          '45° DIAGONAL STEAM TUNNEL (45度屈曲蒸気トンネル)',
+          'VALVE & BREAKER JUNCTION (バルブ・配電盤分岐路)',
+          '5M MODULAR CONDUIT DUCT (5m単位高圧配管通路)',
+          'BOILER MAINTENANCE ALCOVE (ボイラー設備点検区画)'
+        ],
+        37: [
+          'REGULAR TILED POOL HALL (規則的タイルプール室)',
+          'LONG AQUEDUCT CHANNEL (長距離タイル水路)',
+          'STEPPED SUBMERGED STAIRCASE (水中階段・段差水槽)',
+          'PILLARED SUNLIT SANCTUARY (円柱天窓プール広間)'
+        ]
+      };
+
+      /**
+       * Generates a 16m x 16m chunk using 4 completely independent canonical generators:
+       * - Level 0: Commercial rooms, arched openings, pillars, long corridors, Red Room & sunken basin anomalies
+       * - Level 1: Vast open subterranean parking garage & warehouse bays with crates, puddles, I-beams, spaced pillars
+       * - Level 2: Narrow 45-degree angled diagonal maintenance tunnels (~5m segments) with OBB collision & dense pipes/valves
+       * - Level 37: Flooded white/mint ceramic pools, long water channels, submerged tiled staircases & cylindrical columns
+       */
+      function generateChunkData(levelId, cx, cz) {
+        const cache = levelChunkCaches[levelId];
+        const key = `${cx},${cz}`;
+        if (cache.has(key)) return cache.get(key);
+
+        const cfg = LEVEL_CONFIGS[levelId];
+        const ceilY = cfg.ceilingY;
+        const ox = cx * CHUNK_SIZE;
+        const oz = cz * CHUNK_SIZE;
+
+        const data = {
+          levelId,
+          cx,
+          cz,
+          ox,
+          oz,
+          archetypeName: '',
+          walls: [],      // { x, y, z, sx, sy, sz, rotY, matType, baseboard, collide }
+          sqColumns: [],  // { x, z, size }
+          cylColumns: [], // { x, z, radius }
+          pipes: [],      // { x, y, z, len, rotY, rust }
+          valves: [],     // { x, y, z, rotY }
+          crates: [],     // { x, y, z, sx, sy, sz, rotY }
+          puddles: [],    // { x, z, sx, sz }
+          beams: [],      // { x, y, z, sx, sy, sz }
+          troffers: [],   // { x, z, rotY, isRed }
+          outlets: [],    // { x, y, z, rotY }
+          inspects: []    // { pos: Vector3, radius, title, desc }
+        };
+
+        // Supports both orthogonal AND 45-degree angled walls with exact OBB collision!
+        const addWall = (lx1, lz1, lx2, lz2, opts = {}) => {
+          const {
+            thickness = WALL_THICKNESS,
+            bottomY = FLOOR_Y,
+            topY = ceilY,
+            matType = 'primary', // 'primary' | 'alt' | 'red'
+            baseboard = true,
+            collide = true
+          } = opts;
+          const dx = lx2 - lx1;
+          const dz = lz2 - lz1;
+          const len = Math.sqrt(dx * dx + dz * dz);
+          if (len < 0.05) return;
+
+          const wx = ox + (lx1 + lx2) * 0.5;
+          const wz = oz + (lz1 + lz2) * 0.5;
+          const sy = topY - bottomY;
+          const wy = bottomY + sy * 0.5;
+          // Angle around Y so local X runs along (dx, dz) and local Z is wall thickness
+          const rotY = -Math.atan2(dz, dx);
+
+          data.walls.push({
+            x: wx, y: wy, z: wz,
+            sx: len,
+            sy,
+            sz: thickness,
+            rotY,
+            matType,
+            baseboard,
+            collide
+          });
+        };
+
+        // Builds a 3D stepped architectural ARCHWAY opening between (lx1, lz1) and (lx2, lz2)
+        const addArchway = (lx1, lz1, lx2, lz2, openingWidth = 2.4, opts = {}) => {
+          const dx = lx2 - lx1;
+          const dz = lz2 - lz1;
+          const totalLen = Math.sqrt(dx * dx + dz * dz);
+          if (totalLen <= openingWidth + 0.4) {
+            addWall(lx1, lz1, lx2, lz2, opts);
+            return;
+          }
+          const ux = dx / totalLen;
+          const uz = dz / totalLen;
+          const pierLen = (totalLen - openingWidth) * 0.5;
+
+          // Left & right full-height piers
+          addWall(lx1, lz1, lx1 + ux * pierLen, lz1 + uz * pierLen, opts);
+          addWall(lx2 - ux * pierLen, lz2 - uz * pierLen, lx2, lz2, opts);
+
+          // Stepped arch spandrel lintels overhead (creates authentic 3D arched profile)
+          const p1x = lx1 + ux * pierLen;
+          const p1z = lz1 + uz * pierLen;
+          const p2x = lx2 - ux * pierLen;
+          const p2z = lz2 - uz * pierLen;
+
+          // Top full lintel
+          addWall(p1x, p1z, p2x, p2z, { ...opts, bottomY: ceilY - 0.36, topY: ceilY, baseboard: false, collide: false });
+          // Mid arch haunches
+          const h1 = openingWidth * 0.22;
+          addWall(p1x, p1z, p1x + ux * h1, p1z + uz * h1, { ...opts, bottomY: ceilY - 0.64, topY: ceilY - 0.36, baseboard: false, collide: false });
+          addWall(p2x - ux * h1, p2z - uz * h1, p2x, p2z, { ...opts, bottomY: ceilY - 0.64, topY: ceilY - 0.36, baseboard: false, collide: false });
+          // Lower arch shoulder corbels
+          const h2 = openingWidth * 0.10;
+          addWall(p1x, p1z, p1x + ux * h2, p1z + uz * h2, { ...opts, bottomY: ceilY - 0.90, topY: ceilY - 0.64, baseboard: false, collide: false });
+          addWall(p2x - ux * h2, p2z - uz * h2, p2x, p2z, { ...opts, bottomY: ceilY - 0.90, topY: ceilY - 0.64, baseboard: false, collide: false });
+        };
+
+        // Builds a 3D walkable staircase (submerged tiled steps in Level 37 or concrete steps)
+        const addStaircase = (lx, lz, width, steps = 5, stepRise = 0.08, stepRun = 0.38, dirZ = -1) => {
+          for (let s = 0; s < steps; s++) {
+            const topH = (steps - s) * stepRise;
+            const szPos = lz + dirZ * (s * stepRun);
+            addWall(lx - width * 0.5, szPos, lx + width * 0.5, szPos, {
+              thickness: stepRun + 0.02,
+              bottomY: 0.0,
+              topY: topH,
+              baseboard: false,
+              collide: false
+            });
+          }
+        };
+
+        const addSqCol = (lx, lz, size = 0.76) => {
+          data.sqColumns.push({ x: ox + lx, z: oz + lz, size });
+        };
+
+        const addCylCol = (lx, lz, radius = 0.56) => {
+          data.cylColumns.push({ x: ox + lx, z: oz + lz, radius });
+        };
+
+        const addTroffer = (lx, lz, rotY = 0, isRed = false) => {
+          data.troffers.push({ x: ox + lx, z: oz + lz, rotY, isRed });
+        };
+
+        const addPipeRun = (lx1, lz1, lx2, lz2, py, rust = false, addValve = false) => {
+          const dx = lx2 - lx1;
+          const dz = lz2 - lz1;
+          const len = Math.sqrt(dx * dx + dz * dz);
+          if (len < 0.1) return;
+          const rotY = -Math.atan2(dz, dx) + Math.PI / 2;
+          const px = ox + (lx1 + lx2) * 0.5;
+          const pz = oz + (lz1 + lz2) * 0.5;
+          data.pipes.push({ x: px, y: py, z: pz, len, rotY, rust });
+          if (addValve) {
+            data.valves.push({ x: px, y: py, z: pz, rotY });
+          }
+        };
+
+        // =====================================================================
+        // SAFE STARTING SECTOR [0, 0] TAILORED FOR EACH CANONICAL LEVEL
+        // =====================================================================
+        if (cx === 0 && cz === 0) {
+          if (levelId === 0) {
+            data.archetypeName = 'ENTRY LOBBY — SECTOR [0, 0]';
+            // Start room enclosure with wide doorway & archway ahead
+            addWall(-8.0, 7.79, -1.5, 7.79);
+            addWall(1.5, 7.79, 8.0, 7.79);
+            addWall(-4.2, 1.8, -4.2, 7.79);
+            addWall(4.2, 1.8, 4.2, 7.79);
+
+            // Front doorway wall
+            addWall(-8.0, 1.8, -1.45, 1.8);
+            addWall(1.25, 1.8, 8.0, 1.8);
+            addWall(-1.45, 1.8, 1.25, 1.8, { bottomY: 2.68, baseboard: false, collide: false });
+
+            data.outlets.push({ x: ox + 2.0, y: 0.44, z: oz + 2.015, rotY: 0 });
+
+            // Perimeter walls with 3.2m portals
+            addWall(-7.79, -8.0, -7.79, -1.6);
+            addWall(-7.79, 1.6, -7.79, 1.8);
+            addWall(7.79, -8.0, 7.79, -1.6);
+            addWall(7.79, 1.6, 7.79, 1.8);
+            addWall(-8.0, -7.79, -1.6, -7.79);
+            addWall(1.6, -7.79, 8.0, -7.79);
+
+            // Offset ribbed partition & 2 structural columns framing the hall
+            addWall(-3.3, -4.5, 0.7, -4.5, { matType: 'alt' });
+            addSqCol(-3.3, -1.2);
+            addSqCol(3.4, -1.2);
+
+            addTroffer(-0.25, 4.5, 0);
+            addTroffer(-0.25, 0.0, 0);
+            addTroffer(-0.25, -3.2, 0);
+            addTroffer(-0.25, -6.4, 0);
+            addTroffer(-5.0, -1.5, 0);
+            addTroffer(4.8, -1.5, 0);
+
+            data.inspects.push(
+              {
+                pos: new THREE.Vector3(2.0, 0.5, 2.02),
+                radius: 2.3,
+                title: '120V 商業用壁面コンセント',
+                desc: '電力は供給されていない。壁紙の継ぎ目が湿気でわずかに剥がれている。'
+              },
+              {
+                pos: new THREE.Vector3(-1.3, 1.5, -4.5),
+                radius: 2.5,
+                title: '縦リブ壁紙の間仕切り壁',
+                desc: 'Level 0特有の無人の商業施設内装。奥にはアーチ回廊やレッドルームなどの空間異常が続いている。'
+              }
+            );
+          } else if (levelId === 1) {
+            data.archetypeName = 'SUBTERRANEAN PARKING ENTRY — [0, 0]';
+            // Open concrete parking & warehouse hall (NO maze walls!)
+            addWall(-8.0, 7.79, -2.5, 7.79);
+            addWall(2.5, 7.79, 8.0, 7.79);
+            addWall(-8.0, -7.79, -2.5, -7.79);
+            addWall(2.5, -7.79, 8.0, -7.79);
+            addWall(-7.79, -8.0, -7.79, -2.5);
+            addWall(-7.79, 2.5, -7.79, 8.0);
+            addWall(7.79, -8.0, 7.79, -2.5);
+            addWall(7.79, 2.5, 7.79, 8.0);
+
+            addSqCol(-4.2, -3.0, 0.88);
+            addSqCol(4.2, -3.0, 0.88);
+            addSqCol(-4.2, 3.0, 0.88);
+            addSqCol(4.2, 3.0, 0.88);
+
+            // Industrial storage crates & damp concrete puddle
+            data.crates.push(
+              { x: ox - 5.8, y: 0.55, z: oz - 5.2, sx: 1.3, sy: 1.1, sz: 1.3, rotY: 0.1 },
+              { x: ox - 5.6, y: 1.50, z: oz - 5.1, sx: 0.9, sy: 0.8, sz: 0.9, rotY: -0.2 },
+              { x: ox + 5.6, y: 0.60, z: oz + 1.2, sx: 1.5, sy: 1.2, sz: 1.1, rotY: 0.05 }
+            );
+            data.puddles.push({ x: ox + 1.2, z: oz - 1.8, sx: 3.4, sz: 2.6 });
+
+            data.beams.push(
+              { x: ox, y: ceilY - 0.18, z: oz - 3.0, sx: 15.6, sy: 0.36, sz: 0.28 },
+              { x: ox, y: ceilY - 0.18, z: oz + 3.0, sx: 15.6, sy: 0.36, sz: 0.28 }
+            );
+
+            addTroffer(-4.0, 0, 0);
+            addTroffer(0, 0, 0);
+            addTroffer(4.0, 0, 0);
+            addTroffer(0, -5.5, 0);
+          } else if (levelId === 2) {
+            data.archetypeName = '45° UTILITY JUNCTION — [0, 0]';
+            // Canonical Level 2: Narrow 2.5m maintenance tunnel with 45-degree bend & dense pipes
+            const hw = 1.35;
+            addWall(-8.0, 7.79, -hw, 7.79);
+            addWall(hw, 7.79, 8.0, 7.79);
+            addWall(-8.0, -7.79, -hw, -7.79);
+            addWall(hw, -7.79, 8.0, -7.79);
+            addWall(-7.79, -8.0, -7.79, -hw);
+            addWall(-7.79, hw, -7.79, 8.0);
+            addWall(7.79, -8.0, 7.79, -hw);
+            addWall(7.79, hw, 7.79, 8.0);
+
+            // Narrow entry corridor leading to a 45-degree angled junction
+            addWall(-hw, 2.0, -hw, 7.8);
+            addWall(hw, 2.0, hw, 7.8);
+            addWall(-hw, -7.8, -hw, -2.0);
+            addWall(hw, -7.8, hw, -2.0);
+
+            // 45-degree chamfered corner walls framing the junction
+            addWall(-3.6, -2.0, -hw, -2.0, { matType: 'alt' });
+            addWall(hw, -2.0, 3.6, -2.0, { matType: 'alt' });
+            addWall(-3.6, 2.0, -hw, 2.0, { matType: 'alt' });
+            addWall(hw, 2.0, 3.6, 2.0, { matType: 'alt' });
+
+            // Dense triple steam pipe runs with red pressure valves
+            [0.80, 1.42, 2.12].forEach((py, idx) => {
+              addPipeRun(-hw + 0.25, 2.2, -hw + 0.25, 7.6, py, idx === 1, idx === 1);
+              addPipeRun(hw - 0.25, 2.2, hw - 0.25, 7.6, py, idx === 0, false);
+              addPipeRun(-hw + 0.25, -7.6, -hw + 0.25, -2.2, py, idx === 1, false);
+              addPipeRun(hw - 0.25, -7.6, hw - 0.25, -2.2, py, idx === 0, idx === 0);
+            });
+
+            addTroffer(0, 4.8, 0);
+            addTroffer(0, 0, 0);
+            addTroffer(0, -4.8, 0);
+            addTroffer(-4.8, 0, Math.PI / 2);
+            addTroffer(4.8, 0, Math.PI / 2);
+          } else {
+            data.archetypeName = 'POOL ATRIUM & STEPS — [0, 0]';
+            // Canonical Level 37: White/mint ceramic tiles, cylindrical columns, submerged staircase
+            addWall(-8.0, 7.79, -2.2, 7.79, { baseboard: false });
+            addWall(2.2, 7.79, 8.0, 7.79, { baseboard: false });
+            addWall(-8.0, -7.79, -2.2, -7.79, { baseboard: false });
+            addWall(2.2, -7.79, 8.0, -7.79, { baseboard: false });
+            addWall(-7.79, -8.0, -7.79, -2.2, { baseboard: false });
+            addWall(-7.79, 2.2, -7.79, 8.0, { baseboard: false });
+            addWall(7.79, -8.0, 7.79, -2.2, { baseboard: false });
+            addWall(7.79, 2.2, 7.79, 8.0, { baseboard: false });
+
+            // Tiled entry deck & 5-step submerged staircase descending into turquoise pool
+            addWall(-4.2, 3.8, 4.2, 6.2, { thickness: 2.4, bottomY: 0.0, topY: 0.44, baseboard: false, collide: false });
+            addStaircase(0.0, 3.4, 3.6, 5, 0.08, 0.36, -1);
+
+            addCylCol(-2.6, 0.2, 0.58);
+            addCylCol(2.6, -2.4, 0.58);
+            addCylCol(-2.6, -5.0, 0.58);
+
+            addTroffer(-2.4, -2.0, 0);
+            addTroffer(2.4, -2.0, 0);
+            addTroffer(0, -5.5, 0);
+            addTroffer(0, 3.5, 0);
+          }
+
+          cache.set(key, data);
+          return data;
+        }
+
+        // =====================================================================
+        // FOUR COMPLETELY INDEPENDENT PROCEDURAL GENERATORS FOR [cx, cz]
+        // =====================================================================
+        const rType = hash2D(cx, cz, levelId * 19 + 1);
+        const rVar = hash2D(cx, cz, levelId * 19 + 2);
+        const rFlip = hash2D(cx, cz, levelId * 19 + 3) > 0.5 ? 1 : -1;
+        const labels = LEVEL_ARCHETYPE_LABELS[levelId];
+        const archIdx = Math.floor(rType * labels.length) % labels.length;
+        data.archetypeName = labels[archIdx];
+
+        if (levelId === 0) {
+          // -------------------------------------------------------------------
+          // GENERATOR A: LEVEL 0 (COMMERCIAL ROOMS, ARCHWAYS, PILLARS & ANOMALIES)
+          // -------------------------------------------------------------------
+          const isRedRoom = (archIdx === 5);
+          const isSunkenRoom = (archIdx === 4);
+          const wallMat = isRedRoom ? 'red' : 'primary';
+          const portalHW = 1.65;
+          const e = 7.895;
+          const t = 0.21;
+
+          addWall(-8.0, -e, -portalHW, -e, { thickness: t, matType: wallMat });
+          addWall(portalHW, -e, 8.0, -e, { thickness: t, matType: wallMat });
+          addWall(-8.0, e, -portalHW, e, { thickness: t, matType: wallMat });
+          addWall(portalHW, e, 8.0, e, { thickness: t, matType: wallMat });
+          addWall(-e, -8.0, -e, -portalHW, { thickness: t, matType: wallMat });
+          addWall(-e, portalHW, -e, 8.0, { thickness: t, matType: wallMat });
+          addWall(e, -8.0, e, -portalHW, { thickness: t, matType: wallMat });
+          addWall(e, portalHW, e, 8.0, { thickness: t, matType: wallMat });
+
+          if (archIdx === 0) {
+            // Sequential 3D Arched Gallery (Canonical Level 0 Arches)
+            addArchway(-7.6, -2.6, 7.6, -2.6, 2.5, { matType: 'primary' });
+            addArchway(-7.6, 2.6, 7.6, 2.6, 2.5, { matType: 'primary' });
+            addTroffer(0, -5.2, 0);
+            addTroffer(0, 0, 0);
+            addTroffer(0, 5.2, 0);
+            addTroffer(-4.8, 0, Math.PI / 2);
+            addTroffer(4.8, 0, Math.PI / 2);
+          } else if (archIdx === 1) {
+            // Pillared Commercial Hall (Spaced columns + distant sightlines)
+            addSqCol(-3.4, -3.2);
+            addSqCol(3.4, -3.2);
+            addSqCol(-3.4, 3.2);
+            addSqCol(3.4, 3.2);
+            addWall(-2.2 * rFlip, -0.4, 2.2 * rFlip, -0.4, { matType: 'alt' });
+            addTroffer(-3.4, 0, 0);
+            addTroffer(3.4, 0, 0);
+            addTroffer(0, -5.2, 0);
+            addTroffer(0, 5.2, 0);
+          } else if (archIdx === 2) {
+            // Partitioned Office Suite with Arched & Rectangular Openings
+            addArchway(-4.2, -4.2, 4.2, -4.2, 2.3, { matType: 'primary' });
+            addArchway(-4.2, 4.2, 4.2, 4.2, 2.3, { matType: 'primary' });
+            addWall(-4.2, -4.2, -4.2, -1.4);
+            addWall(-4.2, 1.4, -4.2, 4.2);
+            addWall(4.2, -4.2, 4.2, -1.4);
+            addWall(4.2, 1.4, 4.2, 4.2);
+            addTroffer(0, -1.8, 0);
+            addTroffer(0, 1.8, 0);
+            addTroffer(-5.8, -5.5, 0);
+            addTroffer(5.8, 5.5, 0);
+          } else if (archIdx === 3) {
+            // Long Straight Fluorescent Corridor
+            const hw = rVar > 0.5 ? 1.50 : 1.75;
+            addWall(-hw, -7.8, -hw, -1.65);
+            addWall(-hw, 1.65, -hw, 7.8);
+            addWall(hw, -7.8, hw, -1.65);
+            addWall(hw, 1.65, hw, 7.8);
+            addTroffer(0, -5.4, 0);
+            addTroffer(0, -1.8, 0);
+            addTroffer(0, 1.8, 0);
+            addTroffer(0, 5.4, 0);
+          } else if (archIdx === 4) {
+            // Sunken Floor Step-Down Anomaly Room
+            addWall(-5.2, -5.2, -2.0, -5.2, { bottomY: 0, topY: 0.16, baseboard: false, collide: false });
+            addWall(2.0, -5.2, 5.2, -5.2, { bottomY: 0, topY: 0.16, baseboard: false, collide: false });
+            addWall(-5.2, 5.2, -2.0, 5.2, { bottomY: 0, topY: 0.16, baseboard: false, collide: false });
+            addWall(2.0, 5.2, 5.2, 5.2, { bottomY: 0, topY: 0.16, baseboard: false, collide: false });
+            addSqCol(-3.5, -3.5);
+            addSqCol(3.5, 3.5);
+            addTroffer(0, -3.2, 0);
+            addTroffer(0, 3.2, 0);
+          } else {
+            // Canonical "Red Room" Spatial Anomaly (Crimson wallpaper & red-tinted troffers)
+            addArchway(-4.4, -3.6, 4.4, -3.6, 2.4, { matType: 'red' });
+            addArchway(-4.4, 3.6, 4.4, 3.6, 2.4, { matType: 'red' });
+            addSqCol(-3.2, 0);
+            addSqCol(3.2, 0);
+            addTroffer(0, -5.4, 0, true);
+            addTroffer(0, 0, 0, true);
+            addTroffer(0, 5.4, 0, true);
+          }
+        } else if (levelId === 1) {
+          // -------------------------------------------------------------------
+          // GENERATOR B: LEVEL 1 (VAST OPEN WAREHOUSE & SUBTERRANEAN PARKING)
+          // -------------------------------------------------------------------
+          const portalHW = 2.6; // Wide 5.2m warehouse drive bays (NO narrow maze!)
+          const e = 7.895;
+          const t = 0.21;
+
+          // Only place partial concrete division walls on 2 edges so huge parking decks open up
+          addWall(-8.0, -e, -portalHW, -e, { thickness: t });
+          addWall(portalHW, -e, 8.0, -e, { thickness: t });
+          addWall(-8.0, e, -portalHW, e, { thickness: t });
+          addWall(portalHW, e, 8.0, e, { thickness: t });
+
+          if (archIdx % 2 === 0) {
+            addWall(-e, -8.0, -e, -portalHW, { thickness: t });
+            addWall(-e, portalHW, -e, 8.0, { thickness: t });
+          } else {
+            addWall(e, -8.0, e, -portalHW, { thickness: t });
+            addWall(e, portalHW, e, 8.0, { thickness: t });
+          }
+
+          // Spaced structural concrete columns (7.6m bay spacing)
+          addSqCol(-3.8, -3.8, 0.88);
+          addSqCol(3.8, -3.8, 0.88);
+          addSqCol(-3.8, 3.8, 0.88);
+          addSqCol(3.8, 3.8, 0.88);
+
+          // Overhead Steel I-Beam Ceiling Trusses
+          data.beams.push(
+            { x: ox, y: ceilY - 0.18, z: oz - 3.8, sx: 15.6, sy: 0.36, sz: 0.28 },
+            { x: ox, y: ceilY - 0.18, z: oz + 3.8, sx: 15.6, sy: 0.36, sz: 0.28 }
+          );
+
+          // Warehouse storage crates & damp concrete floor puddles
+          if (rVar > 0.35) {
+            const cxOff = 5.4 * rFlip;
+            data.crates.push(
+              { x: ox + cxOff, y: 0.55, z: oz - 1.4, sx: 1.4, sy: 1.1, sz: 1.4, rotY: 0.08 },
+              { x: ox + cxOff, y: 0.55, z: oz + 0.3, sx: 1.2, sy: 1.1, sz: 1.2, rotY: -0.05 },
+              { x: ox + cxOff, y: 1.48, z: oz - 0.6, sx: 1.0, sy: 0.76, sz: 1.0, rotY: 0.22 }
+            );
+          }
+          data.puddles.push({ x: ox - 1.5 * rFlip, z: oz + 1.8 * rFlip, sx: 3.6, sz: 2.8 });
+
+          addTroffer(-3.8, 0, 0);
+          addTroffer(3.8, 0, 0);
+          addTroffer(0, -5.6, 0);
+          addTroffer(0, 5.6, 0);
+        } else if (levelId === 2) {
+          // -------------------------------------------------------------------
+          // GENERATOR C: LEVEL 2 (45-DEGREE DIAGONAL TUNNELS, 5M RUNS & PIPES)
+          // -------------------------------------------------------------------
+          const hw = 1.35; // Narrow 2.7m utility corridor
+          const e = 7.895;
+          const t = 0.21;
+
+          // Perimeter connections
+          addWall(-8.0, -e, -hw, -e, { thickness: t });
+          addWall(hw, -e, 8.0, -e, { thickness: t });
+          addWall(-8.0, e, -hw, e, { thickness: t });
+          addWall(hw, e, 8.0, e, { thickness: t });
+          addWall(-e, -8.0, -e, -hw, { thickness: t });
+          addWall(-e, hw, -e, 8.0, { thickness: t });
+          addWall(e, -8.0, e, -hw, { thickness: t });
+          addWall(e, hw, e, 8.0, { thickness: t });
+
+          // Authentic 45-DEGREE DIAGONAL MAINTENANCE CORRIDOR (~5m segments!)
+          const d = 2.4;
+          const c = 4.6;
+          if (rFlip > 0) {
+            // Diagonal run from South-West (-d, +c) to North-East (+d, -c)
+            addWall(-hw, 7.8, -hw, c);
+            addWall(hw, 7.8, hw, c - 1.2);
+            // 45-degree angled tunnel walls (exact OBB collision!)
+            addWall(-hw, c, -hw + (c + d), -d, { matType: 'alt' });
+            addWall(hw, c - 1.2, hw + (c + d - 1.2), -d - 1.2, { matType: 'alt' });
+            // Connect to North & East portals
+            addWall(-hw, -7.8, -hw, -c);
+            addWall(hw, -7.8, hw, -c);
+            addWall(-7.8, -hw, -3.5, -hw);
+            addWall(-7.8, hw, -3.5, hw);
+
+            // Diagonal steam pipe runs parallel to the 45-degree walls
+            [0.85, 1.50, 2.15].forEach((py, idx) => {
+              addPipeRun(-hw + 0.24, c - 0.15, -hw + (c + d) - 0.15, -d - 0.15, py, idx === 1, idx === 1);
+              addPipeRun(hw - 0.24, c - 1.35, hw + (c + d - 1.2) - 0.24, -d - 1.35, py, idx === 0, false);
+            });
+          } else {
+            // Modular 5m straight utility runs with 45-degree chamfered maintenance alcoves
+            addWall(-hw, -7.8, -hw, -2.5);
+            addWall(-hw, 2.5, -hw, 7.8);
+            addWall(hw, -7.8, hw, -2.5);
+            addWall(hw, 2.5, hw, 7.8);
+
+            // 45-degree angled alcove walls
+            addWall(-hw, -2.5, -3.8, -4.9, { matType: 'alt' });
+            addWall(-hw, 2.5, -3.8, 4.9, { matType: 'alt' });
+            addWall(hw, -2.5, 3.8, -4.9, { matType: 'alt' });
+            addWall(hw, 2.5, 3.8, 4.9, { matType: 'alt' });
+
+            [0.80, 1.45, 2.10].forEach((py, idx) => {
+              addPipeRun(-hw + 0.25, -7.6, -hw + 0.25, -2.6, py, idx === 1, idx === 1);
+              addPipeRun(-hw + 0.25, 2.6, -hw + 0.25, 7.6, py, idx === 1, false);
+              addPipeRun(hw - 0.25, -7.6, hw - 0.25, -2.6, py, idx === 0, idx === 0);
+              addPipeRun(hw - 0.25, 2.6, hw - 0.25, 7.6, py, idx === 0, false);
+            });
+          }
+
+          addTroffer(0, -5.0, 0);
+          addTroffer(0, 0, 0);
+          addTroffer(0, 5.0, 0);
+          addTroffer(-4.8, 0, Math.PI / 2);
+          addTroffer(4.8, 0, Math.PI / 2);
+        } else {
+          // -------------------------------------------------------------------
+          // GENERATOR D: LEVEL 37 (SUBLIMITY / POOLROOMS — POOLS, CHANNELS & STAIRS)
+          // -------------------------------------------------------------------
+          const portalHW = 2.2;
+          const e = 7.895;
+          const t = 0.21;
+
+          addWall(-8.0, -e, -portalHW, -e, { thickness: t, baseboard: false });
+          addWall(portalHW, -e, 8.0, -e, { thickness: t, baseboard: false });
+          addWall(-8.0, e, -portalHW, e, { thickness: t, baseboard: false });
+          addWall(portalHW, e, 8.0, e, { thickness: t, baseboard: false });
+          addWall(-e, -8.0, -e, -portalHW, { thickness: t, baseboard: false });
+          addWall(-e, portalHW, -e, 8.0, { thickness: t, baseboard: false });
+          addWall(e, -8.0, e, -portalHW, { thickness: t, baseboard: false });
+          addWall(e, portalHW, e, 8.0, { thickness: t, baseboard: false });
+
+          if (archIdx === 0) {
+            // Regular Tiled Pool Hall with 4 Cylindrical Columns (Reference Image 2)
+            addCylCol(-3.2, -3.2, 0.56);
+            addCylCol(3.2, -3.2, 0.56);
+            addCylCol(-3.2, 3.2, 0.56);
+            addCylCol(3.2, 3.2, 0.56);
+            addTroffer(-3.2, 0, 0);
+            addTroffer(3.2, 0, 0);
+            addTroffer(0, -5.2, 0);
+            addTroffer(0, 5.2, 0);
+          } else if (archIdx === 1) {
+            // Long Tiled Aqueduct Water Channel with Receding Reflections
+            const hw = 2.1;
+            addWall(-hw, -7.8, -hw, -2.2, { baseboard: false });
+            addWall(-hw, 2.2, -hw, 7.8, { baseboard: false });
+            addWall(hw, -7.8, hw, -2.2, { baseboard: false });
+            addWall(hw, 2.2, hw, 7.8, { baseboard: false });
+            addCylCol(-hw - 1.6, 0, 0.54);
+            addCylCol(hw + 1.6, 0, 0.54);
+            addTroffer(0, -5.2, 0);
+            addTroffer(0, 0, 0);
+            addTroffer(0, 5.2, 0);
+          } else if (archIdx === 2) {
+            // Stepped Submerged Staircase & Raised Tiled Deck Island
+            addWall(-3.6, -2.2, 3.6, 2.2, { thickness: 4.4, bottomY: 0.0, topY: 0.44, baseboard: false, collide: false });
+            addStaircase(0.0, -2.5, 3.2, 5, 0.08, 0.36, -1);
+            addStaircase(0.0, 2.5, 3.2, 5, 0.08, 0.36, 1);
+            addCylCol(-4.8, -4.8, 0.56);
+            addCylCol(4.8, 4.8, 0.56);
+            addTroffer(0, 0, 0);
+            addTroffer(-4.8, 0, 0);
+            addTroffer(4.8, 0, 0);
+          } else {
+            // Wide Open Sunlit Sanctuary Pool (Few columns, broad turquoise expanse)
+            addCylCol(-5.2 * rFlip, -4.6, 0.62);
+            addWall(2.4 * rFlip, -4.8, 6.2 * rFlip, -4.8, { baseboard: false });
+            addTroffer(-2.8, -2.8, 0);
+            addTroffer(2.8, -2.8, 0);
+            addTroffer(-2.8, 2.8, 0);
+            addTroffer(2.8, 2.8, 0);
+          }
+        }
+
+        cache.set(key, data);
+        return data;
+      }
+
+      // =========================================================================
+      // 6. HIGH-SPEED GPU INSTANCED WORLD STREAMER + OBB COLLISION
+      // =========================================================================
+      const worldGroup = new THREE.Group();
+      scene.add(worldGroup);
+
+      const geoUnitBox = new THREE.BoxGeometry(1, 1, 1);
+      const geoPlane = new THREE.PlaneGeometry(1, 1);
+      const geoChunkSlab = new THREE.PlaneGeometry(CHUNK_SIZE, CHUNK_SIZE);
+      const geoUnitCyl = new THREE.CylinderGeometry(1, 1, 1, 24);
+      const geoPipeCyl = new THREE.CylinderGeometry(0.085, 0.085, 1, 12);
+      geoPipeCyl.rotateX(Math.PI / 2);
+      const geoValveWheel = new THREE.TorusGeometry(0.18, 0.028, 8, 16);
+
+      // Animated translucent turquoise water surface for Level 37 Poolrooms
+      const geoWaterMesh = new THREE.PlaneGeometry(144, 144, 72, 72);
+      geoWaterMesh.rotateX(-Math.PI / 2);
+      const waterBasePos = Float32Array.from(geoWaterMesh.attributes.position.array);
+      const poolWaterMesh = new THREE.Mesh(geoWaterMesh, MATS.poolWater);
+      poolWaterMesh.position.set(0, 0.42, 0);
+      poolWaterMesh.visible = false;
+      poolWaterMesh.frustumCulled = false;
+      scene.add(poolWaterMesh);
+
+      // In-World Architectural EXIT DOOR Assembly
+      const exitGroup = new THREE.Group();
+      const exitFrameTop = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.22, 0.38), MATS.trofferFrame);
+      exitFrameTop.position.set(0, 2.48, 0);
+      const exitFrameL = new THREE.Mesh(new THREE.BoxGeometry(0.20, 2.60, 0.38), MATS.trofferFrame);
+      exitFrameL.position.set(-1.05, 1.30, 0);
+      const exitFrameR = new THREE.Mesh(new THREE.BoxGeometry(0.20, 2.60, 0.38), MATS.trofferFrame);
+      exitFrameR.position.set(1.05, 1.30, 0);
+      const exitDoorPanel = new THREE.Mesh(new THREE.BoxGeometry(1.90, 2.38, 0.10), MATS.exitDoorLeaf);
+      exitDoorPanel.position.set(0, 1.19, 0);
+      const exitPushBar = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.12, 0.18), MATS.trofferFrame);
+      exitPushBar.position.set(0, 1.08, 0.08);
+      const exitSignBox = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.28, 0.14), MATS.exitPortalGlow);
+      exitSignBox.position.set(0, 2.78, 0);
+      const exitPointLight = new THREE.PointLight('#42f58d', 1.15, 9.5, 2.0);
+      exitPointLight.position.set(0, 2.1, 0.7);
+      exitGroup.add(exitFrameTop, exitFrameL, exitFrameR, exitDoorPanel, exitPushBar, exitSignBox, exitPointLight);
+      scene.add(exitGroup);
+
+      // 5 Collectible Map Fragment Meshes per Level
+      const fragmentMeshes = [];
+      const geoFragPedestal = new THREE.CylinderGeometry(0.28, 0.34, 0.78, 12);
+      const geoFragSheet = new THREE.BoxGeometry(0.42, 0.02, 0.54);
+      for (let i = 0; i < 5; i++) {
+        const fg = new THREE.Group();
+        const ped = new THREE.Mesh(geoFragPedestal, MATS.l0Baseboard);
+        ped.position.y = 0.39;
+        const page = new THREE.Mesh(geoFragSheet, MATS.fragmentGlow);
+        page.position.y = 0.82;
+        page.rotation.y = 0.35;
+        const fLight = new THREE.PointLight('#ffe07d', 0.85, 5.5, 2.0);
+        fLight.position.y = 1.15;
+        fg.add(ped, page, fLight);
+        fg.userData = { pageMesh: page, idx: i };
+        scene.add(fg);
+        fragmentMeshes.push(fg);
+      }
+
+      const MAX_SLABS = (ACTIVE_RADIUS * 2 + 1) * (ACTIVE_RADIUS * 2 + 1); // 81
+      const MAX_WALLS = 2800;
+      const MAX_COLS = 360;
+      const MAX_TROFFERS = 650;
+      const MAX_TBARS = 2800;
+      const MAX_PIPES = 1600;
+      const MAX_VALVES = 360;
+      const MAX_CRATES = 400;
+      const MAX_PUDDLES = 200;
+      const MAX_BEAMS = 400;
+      const MAX_OUTLETS = 160;
+
+      const instFloor = new THREE.InstancedMesh(geoChunkSlab, MATS.l0Carpet, MAX_SLABS);
+      const instCeiling = new THREE.InstancedMesh(geoChunkSlab, MATS.l0Ceiling, MAX_SLABS);
+      const instWallPrimary = new THREE.InstancedMesh(geoUnitBox, MATS.l0Wall, MAX_WALLS);
+      const instWallAlt = new THREE.InstancedMesh(geoUnitBox, MATS.l0Ribbed, MAX_WALLS);
+      const instWallRed = new THREE.InstancedMesh(geoUnitBox, MATS.l0RedWall, 600);
+      const instBaseboard = new THREE.InstancedMesh(geoUnitBox, MATS.l0Baseboard, MAX_WALLS);
+      const instBaseLip = new THREE.InstancedMesh(geoUnitBox, MATS.l0BaseLip, MAX_WALLS);
+
+      const instSqCol = new THREE.InstancedMesh(geoUnitBox, MATS.l0Wall, MAX_COLS);
+      const instSqPlinth = new THREE.InstancedMesh(geoUnitBox, MATS.l0Baseboard, MAX_COLS);
+      const instCylCol = new THREE.InstancedMesh(geoUnitCyl, MATS.poolTileWall, MAX_COLS);
+      const instColAOFloor = new THREE.InstancedMesh(geoPlane, MATS.contactShadow, MAX_COLS);
+      const instColAOCeil = new THREE.InstancedMesh(geoPlane, MATS.contactShadow, MAX_COLS);
+
+      const instTrofferFrame = new THREE.InstancedMesh(geoUnitBox, MATS.trofferFrame, MAX_TROFFERS);
+      const instTrofferLens = new THREE.InstancedMesh(geoPlane, MATS.trofferLens, MAX_TROFFERS);
+      const instTBarRail = new THREE.InstancedMesh(geoUnitBox, MATS.l0TBar, MAX_TBARS);
+
+      const instPipeSteel = new THREE.InstancedMesh(geoPipeCyl, MATS.l2PipeSteel, MAX_PIPES);
+      const instPipeRust = new THREE.InstancedMesh(geoPipeCyl, MATS.l2PipeRust, MAX_PIPES);
+      const instValve = new THREE.InstancedMesh(geoValveWheel, MATS.l2ValveRed, MAX_VALVES);
+      const instCrate = new THREE.InstancedMesh(geoUnitBox, MATS.l1Crate, MAX_CRATES);
+      const instPuddle = new THREE.InstancedMesh(geoPlane, MATS.l1Puddle, MAX_PUDDLES);
+      const instBeam = new THREE.InstancedMesh(geoUnitBox, MATS.l1Steel, MAX_BEAMS);
+      const instOutlet = new THREE.InstancedMesh(geoUnitBox, MATS.outletPlate, MAX_OUTLETS);
+
+      const allInstanced = [
+        instFloor, instCeiling, instWallPrimary, instWallAlt, instWallRed, instBaseboard, instBaseLip,
+        instSqCol, instSqPlinth, instCylCol, instColAOFloor, instColAOCeil,
+        instTrofferFrame, instTrofferLens, instTBarRail,
+        instPipeSteel, instPipeRust, instValve, instCrate, instPuddle, instBeam, instOutlet
+      ];
+
+      allInstanced.forEach((m) => {
+        m.frustumCulled = false;
+        worldGroup.add(m);
+      });
+
+      function applyLevelMaterials(levelId) {
+        const cfg = LEVEL_CONFIGS[levelId];
+        scene.background = new THREE.Color(cfg.bgColor);
+        hemiLight.color.set(cfg.hemiSky);
+        hemiLight.groundColor.set(cfg.hemiGround);
+        hemiLight.intensity = cfg.hemiIntensity;
+
+        for (let i = 0; i < LIGHT_POOL_SIZE; i++) {
+          lightPool[i].color.set(cfg.lightColor);
+          lightPool[i].distance = cfg.lightDistance;
+        }
+
+        poolWaterMesh.visible = (levelId === 37);
+        exitGroup.position.copy(cfg.exitPos);
+
+        if (levelId === 0) {
+          instFloor.material = MATS.l0Carpet;
+          instCeiling.material = MATS.l0Ceiling;
+          instWallPrimary.material = MATS.l0Wall;
+          instWallAlt.material = MATS.l0Ribbed;
+          instBaseboard.material = MATS.l0Baseboard;
+          instBaseLip.material = MATS.l0BaseLip;
+          instSqCol.material = MATS.l0Wall;
+          instSqPlinth.material = MATS.l0Baseboard;
+          instTrofferLens.material = MATS.trofferLens;
+        } else if (levelId === 1) {
+          instFloor.material = MATS.l1Floor;
+          instCeiling.material = MATS.l1Wall;
+          instWallPrimary.material = MATS.l1Wall;
+          instWallAlt.material = MATS.l1Wall;
+          instBaseboard.material = MATS.l1Stripe;
+          instBaseLip.material = MATS.l1Steel;
+          instSqCol.material = MATS.l1Wall;
+          instSqPlinth.material = MATS.l1Stripe;
+          instTrofferLens.material = MATS.trofferLens;
+        } else if (levelId === 2) {
+          instFloor.material = MATS.l2Floor;
+          instCeiling.material = MATS.l2Wall;
+          instWallPrimary.material = MATS.l2Wall;
+          instWallAlt.material = MATS.l2Brick;
+          instTrofferLens.material = MATS.l2LampWarm;
+        } else {
+          instFloor.material = MATS.poolTileFloor;
+          instCeiling.material = MATS.poolCeiling;
+          instWallPrimary.material = MATS.poolTileWall;
+          instWallAlt.material = MATS.poolTileWall;
+          instTrofferLens.material = MATS.trofferLens;
+        }
+      }
+
+      // Oriented Bounding Box (OBB) colliders so 45-degree Level 2 tunnels collide accurately
+      let activeColliders = []; // { x, z, hx, hz, cosR, sinR, boundR }
+      let activeTroffers = [];
+      let activeInspects = [];
+      let currentChunkX = null;
+      let currentChunkZ = null;
+      const dummy = new THREE.Object3D();
+
+      function pushOBBCollider(x, z, sx, sz, rotY = 0) {
+        const hx = sx * 0.5 + 0.015;
+        const hz = sz * 0.5 + 0.015;
+        activeColliders.push({
+          x, z, hx, hz,
+          cosR: Math.cos(-rotY),
+          sinR: Math.sin(-rotY),
+          boundR: Math.hypot(hx, hz) + 1.0
+        });
+      }
+
+      function rebuildActiveWorld(centerCX, centerCZ) {
+        currentChunkX = centerCX;
+        currentChunkZ = centerCZ;
+
+        const cfg = LEVEL_CONFIGS[currentLevelId];
+        const ceilY = cfg.ceilingY;
+
+        activeColliders = [];
+        activeTroffers = [];
+        activeInspects = [];
+
+        let slabIdx = 0;
+        let wallPrimIdx = 0;
+        let wallAltIdx = 0;
+        let wallRedIdx = 0;
+        let bbIdx = 0;
+        let sqColIdx = 0;
+        let cylColIdx = 0;
+        let aoIdx = 0;
+        let trofferIdx = 0;
+        let tbarIdx = 0;
+        let pipeSteelIdx = 0;
+        let pipeRustIdx = 0;
+        let valveIdx = 0;
+        let crateIdx = 0;
+        let puddleIdx = 0;
+        let beamIdx = 0;
+        let outletIdx = 0;
+
+        for (let dz = -ACTIVE_RADIUS; dz <= ACTIVE_RADIUS; dz++) {
+          for (let dx = -ACTIVE_RADIUS; dx <= ACTIVE_RADIUS; dx++) {
+            const cx = centerCX + dx;
+            const cz = centerCZ + dz;
+            const chunk = generateChunkData(currentLevelId, cx, cz);
+
+            // 1. Floor & Ceiling Slabs
+            dummy.rotation.set(-Math.PI / 2, 0, 0);
+            dummy.scale.set(1, 1, 1);
+            dummy.position.set(chunk.ox, FLOOR_Y, chunk.oz);
+            dummy.updateMatrix();
+            instFloor.setMatrixAt(slabIdx, dummy.matrix);
+
+            dummy.rotation.set(Math.PI / 2, 0, 0);
+            dummy.position.set(chunk.ox, ceilY + 0.025, chunk.oz);
+            dummy.updateMatrix();
+            instCeiling.setMatrixAt(slabIdx, dummy.matrix);
+            slabIdx++;
+
+            // 2. 3D T-Bar Metallic Ceiling Grid Rails (Level 0)
+            if (currentLevelId === 0) {
+              const gridSteps = 10;
+              const stepM = CHUNK_SIZE / gridSteps;
+              dummy.rotation.set(0, 0, 0);
+              for (let g = 0; g < gridSteps; g++) {
+                const offset = -CHUNK_SIZE * 0.5 + g * stepM;
+                if (tbarIdx < MAX_TBARS) {
+                  dummy.position.set(chunk.ox, ceilY + 0.008, chunk.oz + offset);
+                  dummy.scale.set(CHUNK_SIZE, 0.016, 0.036);
+                  dummy.updateMatrix();
+                  instTBarRail.setMatrixAt(tbarIdx++, dummy.matrix);
+                }
+                if (tbarIdx < MAX_TBARS) {
+                  dummy.position.set(chunk.ox + offset, ceilY + 0.008, chunk.oz);
+                  dummy.scale.set(0.036, 0.016, CHUNK_SIZE);
+                  dummy.updateMatrix();
+                  instTBarRail.setMatrixAt(tbarIdx++, dummy.matrix);
+                }
+              }
+            }
+
+            // 3. Thick 3D Walls (Orthogonal + 45-Degree Angled) & Baseboards
+            for (let i = 0; i < chunk.walls.length; i++) {
+              const w = chunk.walls[i];
+              dummy.rotation.set(0, w.rotY, 0);
+              dummy.position.set(w.x, w.y, w.z);
+              dummy.scale.set(w.sx, w.sy, w.sz);
+              dummy.updateMatrix();
+
+              if (w.matType === 'red') {
+                if (wallRedIdx < 600) instWallRed.setMatrixAt(wallRedIdx++, dummy.matrix);
+              } else if (w.matType === 'alt') {
+                if (wallAltIdx < MAX_WALLS) instWallAlt.setMatrixAt(wallAltIdx++, dummy.matrix);
+              } else {
+                if (wallPrimIdx < MAX_WALLS) instWallPrimary.setMatrixAt(wallPrimIdx++, dummy.matrix);
+              }
+
+              if (w.baseboard && bbIdx < MAX_WALLS) {
+                const bbH = currentLevelId === 1 ? 0.18 : 0.14;
+                const bbProtrude = 0.044;
+                dummy.position.set(w.x, FLOOR_Y + bbH * 0.5, w.z);
+                dummy.scale.set(w.sx + bbProtrude, bbH, w.sz + bbProtrude);
+                dummy.updateMatrix();
+                instBaseboard.setMatrixAt(bbIdx, dummy.matrix);
+
+                dummy.position.set(w.x, FLOOR_Y + bbH + 0.008, w.z);
+                dummy.scale.set(w.sx + bbProtrude + 0.008, 0.016, w.sz + bbProtrude + 0.008);
+                dummy.updateMatrix();
+                instBaseLip.setMatrixAt(bbIdx, dummy.matrix);
+                bbIdx++;
+              }
+
+              if (w.collide) {
+                pushOBBCollider(w.x, w.z, w.sx, w.sz, w.rotY);
+              }
+            }
+
+            // 4. Square Columns with Plinths & Contact AO Skirts (Levels 0 & 1)
+            for (let i = 0; i < chunk.sqColumns.length; i++) {
+              const c = chunk.sqColumns[i];
+              if (sqColIdx >= MAX_COLS) break;
+
+              dummy.rotation.set(0, 0, 0);
+              dummy.position.set(c.x, ceilY * 0.5, c.z);
+              dummy.scale.set(c.size, ceilY, c.size);
+              dummy.updateMatrix();
+              instSqCol.setMatrixAt(sqColIdx, dummy.matrix);
+
+              const pSize = c.size + 0.05;
+              dummy.position.set(c.x, FLOOR_Y + 0.08, c.z);
+              dummy.scale.set(pSize, 0.16, pSize);
+              dummy.updateMatrix();
+              instSqPlinth.setMatrixAt(sqColIdx, dummy.matrix);
+              sqColIdx++;
+
+              if (aoIdx < MAX_COLS) {
+                const aoSize = c.size * 1.85;
+                dummy.rotation.set(-Math.PI / 2, 0, 0);
+                dummy.position.set(c.x, FLOOR_Y + 0.003, c.z);
+                dummy.scale.set(aoSize, aoSize, 1);
+                dummy.updateMatrix();
+                instColAOFloor.setMatrixAt(aoIdx, dummy.matrix);
+
+                dummy.rotation.set(Math.PI / 2, 0, 0);
+                dummy.position.set(c.x, ceilY - 0.003, c.z);
+                dummy.scale.set(aoSize, aoSize, 1);
+                dummy.updateMatrix();
+                instColAOCeil.setMatrixAt(aoIdx, dummy.matrix);
+                aoIdx++;
+              }
+
+              pushOBBCollider(c.x, c.z, pSize, pSize, 0);
+            }
+
+            // 5. Cylindrical Tiled Columns (Level 37 Poolrooms)
+            for (let i = 0; i < chunk.cylColumns.length; i++) {
+              const c = chunk.cylColumns[i];
+              if (cylColIdx >= MAX_COLS) break;
+
+              dummy.rotation.set(0, 0, 0);
+              dummy.position.set(c.x, ceilY * 0.5, c.z);
+              dummy.scale.set(c.radius, ceilY, c.radius);
+              dummy.updateMatrix();
+              instCylCol.setMatrixAt(cylColIdx++, dummy.matrix);
+
+              if (aoIdx < MAX_COLS) {
+                const aoSize = c.radius * 3.4;
+                dummy.rotation.set(Math.PI / 2, 0, 0);
+                dummy.position.set(c.x, ceilY - 0.003, c.z);
+                dummy.scale.set(aoSize, aoSize, 1);
+                dummy.updateMatrix();
+                instColAOCeil.setMatrixAt(aoIdx, dummy.matrix);
+                dummy.rotation.set(-Math.PI / 2, 0, 0);
+                dummy.position.set(c.x, FLOOR_Y + 0.003, c.z);
+                dummy.updateMatrix();
+                instColAOFloor.setMatrixAt(aoIdx, dummy.matrix);
+                aoIdx++;
+              }
+
+              pushOBBCollider(c.x, c.z, c.radius * 1.85, c.radius * 1.85, 0);
+            }
+
+            // 6. Industrial Steel I-Beams, Crates & Puddles (Level 1)
+            for (let i = 0; i < chunk.beams.length; i++) {
+              const b = chunk.beams[i];
+              if (beamIdx >= MAX_BEAMS) break;
+              dummy.rotation.set(0, 0, 0);
+              dummy.position.set(b.x, b.y, b.z);
+              dummy.scale.set(b.sx, b.sy, b.sz);
+              dummy.updateMatrix();
+              instBeam.setMatrixAt(beamIdx++, dummy.matrix);
+            }
+
+            for (let i = 0; i < chunk.crates.length; i++) {
+              const cr = chunk.crates[i];
+              if (crateIdx >= MAX_CRATES) break;
+              dummy.rotation.set(0, cr.rotY, 0);
+              dummy.position.set(cr.x, cr.y, cr.z);
+              dummy.scale.set(cr.sx, cr.sy, cr.sz);
+              dummy.updateMatrix();
+              instCrate.setMatrixAt(crateIdx++, dummy.matrix);
+              if (cr.y < 1.0) pushOBBCollider(cr.x, cr.z, cr.sx, cr.sz, cr.rotY);
+            }
+
+            for (let i = 0; i < chunk.puddles.length; i++) {
+              const pd = chunk.puddles[i];
+              if (puddleIdx >= MAX_PUDDLES) break;
+              dummy.rotation.set(-Math.PI / 2, 0, 0);
+              dummy.position.set(pd.x, FLOOR_Y + 0.004, pd.z);
+              dummy.scale.set(pd.sx, pd.sz, 1);
+              dummy.updateMatrix();
+              instPuddle.setMatrixAt(puddleIdx++, dummy.matrix);
+            }
+
+            // 7. Pressurized Metallic Pipes & Pressure Valves (Level 2)
+            for (let i = 0; i < chunk.pipes.length; i++) {
+              const p = chunk.pipes[i];
+              dummy.rotation.set(0, p.rotY, 0);
+              dummy.position.set(p.x, p.y, p.z);
+              dummy.scale.set(1, 1, p.len);
+              dummy.updateMatrix();
+              if (p.rust) {
+                if (pipeRustIdx < MAX_PIPES) instPipeRust.setMatrixAt(pipeRustIdx++, dummy.matrix);
+              } else {
+                if (pipeSteelIdx < MAX_PIPES) instPipeSteel.setMatrixAt(pipeSteelIdx++, dummy.matrix);
+              }
+            }
+
+            for (let i = 0; i < chunk.valves.length; i++) {
+              const v = chunk.valves[i];
+              if (valveIdx >= MAX_VALVES) break;
+              dummy.rotation.set(0, v.rotY + Math.PI / 2, 0);
+              dummy.position.set(v.x, v.y, v.z);
+              dummy.scale.set(1, 1, 1);
+              dummy.updateMatrix();
+              instValve.setMatrixAt(valveIdx++, dummy.matrix);
+            }
+
+            // 8. Recessed 3D Fluorescent Troffers / Skylights
+            for (let i = 0; i < chunk.troffers.length; i++) {
+              const t = chunk.troffers[i];
+              activeTroffers.push(t);
+              if (trofferIdx >= MAX_TROFFERS) continue;
+
+              const isPool = (currentLevelId === 37);
+              const w = isPool ? 1.15 : 0.62;
+              const l = isPool ? 1.65 : 1.24;
+
+              dummy.rotation.set(0, t.rotY, 0);
+              dummy.position.set(t.x, ceilY + 0.012, t.z);
+              dummy.scale.set(w, 0.024, l);
+              dummy.updateMatrix();
+              instTrofferFrame.setMatrixAt(trofferIdx, dummy.matrix);
+
+              dummy.rotation.set(Math.PI / 2, 0, t.rotY);
+              dummy.position.set(t.x, ceilY - 0.002, t.z);
+              dummy.scale.set(w - 0.08, l - 0.08, 1);
+              dummy.updateMatrix();
+              instTrofferLens.setMatrixAt(trofferIdx, dummy.matrix);
+              trofferIdx++;
+            }
+
+            // 9. Outlets & Inspectables
+            for (let i = 0; i < chunk.outlets.length; i++) {
+              const o = chunk.outlets[i];
+              if (outletIdx >= MAX_OUTLETS) break;
+              dummy.rotation.set(0, o.rotY, 0);
+              dummy.position.set(o.x, o.y, o.z);
+              dummy.scale.set(0.085, 0.13, 0.014);
+              dummy.updateMatrix();
+              instOutlet.setMatrixAt(outletIdx++, dummy.matrix);
+            }
+
+            for (let i = 0; i < chunk.inspects.length; i++) {
+              activeInspects.push(chunk.inspects[i]);
+            }
+          }
+        }
+
+        instFloor.count = slabIdx;
+        instCeiling.count = slabIdx;
+        instWallPrimary.count = wallPrimIdx;
+        instWallAlt.count = wallAltIdx;
+        instWallRed.count = wallRedIdx;
+        instBaseboard.count = bbIdx;
+        instBaseLip.count = bbIdx;
+        instSqCol.count = sqColIdx;
+        instSqPlinth.count = sqColIdx;
+        instCylCol.count = cylColIdx;
+        instColAOFloor.count = aoIdx;
+        instColAOCeil.count = aoIdx;
+        instTrofferFrame.count = trofferIdx;
+        instTrofferLens.count = trofferIdx;
+        instTBarRail.count = tbarIdx;
+        instPipeSteel.count = pipeSteelIdx;
+        instPipeRust.count = pipeRustIdx;
+        instValve.count = valveIdx;
+        instCrate.count = crateIdx;
+        instPuddle.count = puddleIdx;
+        instBeam.count = beamIdx;
+        instOutlet.count = outletIdx;
+
+        allInstanced.forEach((m) => {
+          m.instanceMatrix.needsUpdate = true;
+        });
+      }
+
+      // Dynamic 16-PointLight Pool (supports Red Room crimson illumination in Level 0)
+      const scoredLights = [];
+      function updateDynamicLightPool(px, pz, forwardX, forwardZ, nowMs) {
+        const cfg = LEVEL_CONFIGS[currentLevelId];
+        const maxLights = qualityPreset === 'LOW' ? 8 : qualityPreset === 'MEDIUM' ? 12 : LIGHT_POOL_SIZE;
+        scoredLights.length = 0;
+        const focusX = px + forwardX * 6.5;
+        const focusZ = pz + forwardZ * 6.5;
+
+        for (let i = 0; i < activeTroffers.length; i++) {
+          const t = activeTroffers[i];
+          const dx = t.x - focusX;
+          const dz = t.z - focusZ;
+          const dSq = dx * dx + dz * dz;
+          if (dSq < 1150) {
+            scoredLights.push({ t, dSq, idx: i });
+          }
+        }
+        scoredLights.sort((a, b) => a.dSq - b.dSq);
+
+        for (let i = 0; i < LIGHT_POOL_SIZE; i++) {
+          const pl = lightPool[i];
+          if (i < maxLights && i < scoredLights.length) {
+            const item = scoredLights[i];
+            pl.position.set(item.t.x, cfg.ceilingY - 0.16, item.t.z);
+            pl.color.set(item.t.isRed ? '#ff483b' : cfg.lightColor);
+            const shimmer = Math.sin(nowMs * 0.017 + item.idx * 1.7) * 0.025;
+            pl.intensity = (item.t.isRed ? cfg.lightIntensity * 1.15 : cfg.lightIntensity) + shimmer;
+          } else {
+            pl.intensity = 0;
+          }
+        }
+      }
+
+      // =========================================================================
+      // 7. LEVEL 0 HUMANOID ENTITY (ARTICULATED SKELETAL RIG + OCCLUSION AI)
+      //    Game-original adaptation inspired by Reference Image 3 (Level 0 ONLY)
+      // =========================================================================
+      function createLevel0EntityRig() {
+        const root = new THREE.Group();
+
+        const matEntity = new THREE.MeshStandardMaterial({
+          color: '#14120e',
+          roughness: 0.72,
+          metalness: 0.18,
+          side: THREE.DoubleSide
+        });
+
+        const matJointWire = new THREE.MeshStandardMaterial({
+          color: '#221d16',
+          roughness: 0.65,
+          metalness: 0.25,
+          side: THREE.DoubleSide
+        });
+
+        function makeLimbSegment(rTop, rBot, len, curveOffset = 0.03) {
+          const g = new THREE.Group();
+          const cyl = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, len, 7, 4), matEntity);
+          cyl.position.y = -len * 0.5;
+          const pos = cyl.geometry.attributes.position;
+          for (let i = 0; i < pos.count; i++) {
+            const yNorm = (pos.getY(i) / len) + 0.5;
+            pos.setX(i, pos.getX(i) + Math.sin(yNorm * Math.PI) * curveOffset);
+          }
+          cyl.geometry.computeVertexNormals();
+          g.add(cyl);
+
+          const strand = new THREE.Mesh(new THREE.CylinderGeometry(rTop * 0.28, rBot * 0.22, len * 0.92, 5), matJointWire);
+          strand.position.set(rTop * 0.9, -len * 0.5, rBot * 0.6);
+          strand.rotation.z = 0.06;
+          g.add(strand);
+          return g;
+        }
+
+        const pelvis = new THREE.Group();
+        pelvis.position.set(0, 1.48, 0);
+        root.add(pelvis);
+
+        const hipBar = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.06, 0.08), matEntity);
+        pelvis.add(hipBar);
+
+        const spine = new THREE.Group();
+        pelvis.add(spine);
+
+        const torsoCore = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.042, 0.76, 7), matEntity);
+        torsoCore.position.y = 0.38;
+        spine.add(torsoCore);
+
+        for (let r = 0; r < 4; r++) {
+          const rib = new THREE.Mesh(new THREE.TorusGeometry(0.11 - r * 0.012, 0.014, 5, 10), matJointWire);
+          rib.rotation.x = Math.PI * 0.46;
+          rib.position.y = 0.26 + r * 0.11;
+          spine.add(rib);
+        }
+
+        const shoulderBar = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.05, 0.07), matEntity);
+        shoulderBar.position.y = 0.76;
+        spine.add(shoulderBar);
+
+        const headGroup = new THREE.Group();
+        headGroup.position.set(0, 0.80, 0.02);
+        spine.add(headGroup);
+
+        const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.036, 0.16, 6), matEntity);
+        neck.position.y = 0.08;
+        headGroup.add(neck);
+
+        const headCore = new THREE.Mesh(new THREE.DodecahedronGeometry(0.15, 1), matEntity);
+        headCore.scale.set(1.15, 0.92, 1.1);
+        headCore.position.set(0, 0.22, 0.02);
+        headGroup.add(headCore);
+
+        for (let h = 0; h < 3; h++) {
+          const loop = new THREE.Mesh(new THREE.TorusGeometry(0.17 + h * 0.025, 0.012, 5, 12), matJointWire);
+          loop.position.set(0, 0.20 + h * 0.02, 0.02);
+          loop.rotation.set(Math.PI * 0.45 + h * 0.22, h * 0.4, 0.15);
+          headGroup.add(loop);
+        }
+
+        const leftShoulder = new THREE.Group();
+        leftShoulder.position.set(-0.27, 0.75, 0);
+        spine.add(leftShoulder);
+        const leftUpperArm = makeLimbSegment(0.026, 0.020, 0.68, -0.04);
+        leftShoulder.add(leftUpperArm);
+
+        const leftElbow = new THREE.Group();
+        leftElbow.position.set(0, -0.68, 0);
+        leftUpperArm.add(leftElbow);
+        const leftForearm = makeLimbSegment(0.020, 0.013, 0.72, 0.05);
+        leftElbow.add(leftForearm);
+
+        const rightShoulder = new THREE.Group();
+        rightShoulder.position.set(0.27, 0.75, 0);
+        spine.add(rightShoulder);
+        const rightUpperArm = makeLimbSegment(0.026, 0.020, 0.68, 0.04);
+        rightShoulder.add(rightUpperArm);
+
+        const rightElbow = new THREE.Group();
+        rightElbow.position.set(0, -0.68, 0);
+        rightUpperArm.add(rightElbow);
+        const rightForearm = makeLimbSegment(0.020, 0.013, 0.72, -0.05);
+        rightElbow.add(rightForearm);
+
+        const leftHip = new THREE.Group();
+        leftHip.position.set(-0.16, 0, 0);
+        pelvis.add(leftHip);
+        const leftThigh = makeLimbSegment(0.032, 0.022, 0.74, -0.03);
+        leftHip.add(leftThigh);
+
+        const leftKnee = new THREE.Group();
+        leftKnee.position.set(0, -0.74, 0);
+        leftThigh.add(leftKnee);
+        const leftShin = makeLimbSegment(0.022, 0.014, 0.74, 0.04);
+        leftKnee.add(leftShin);
+
+        const rightHip = new THREE.Group();
+        rightHip.position.set(0.16, 0, 0);
+        pelvis.add(rightHip);
+        const rightThigh = makeLimbSegment(0.032, 0.022, 0.74, 0.03);
+        rightHip.add(rightThigh);
+
+        const rightKnee = new THREE.Group();
+        rightKnee.position.set(0, -0.74, 0);
+        rightThigh.add(rightKnee);
+        const rightShin = makeLimbSegment(0.022, 0.014, 0.74, -0.04);
+        rightKnee.add(rightShin);
+
+        return {
+          root, pelvis, spine, headGroup,
+          leftShoulder, leftElbow, rightShoulder, rightElbow,
+          leftHip, leftKnee, rightHip, rightKnee
+        };
+      }
+
+      const entityRig = createLevel0EntityRig();
+      entityRig.root.visible = false;
+      scene.add(entityRig.root);
+
+      const entityAI = {
+        active: false,
+        state: 'DORMANT',
+        timer: 10.0,
+        animPhase: 0,
+        pos: new THREE.Vector3(0, 0, -24),
+        yaw: 0,
+        proximityLevel: 0
+      };
+
+      function pointInsideAnyCollider(px, pz, pad = 0.35) {
+        for (let i = 0; i < activeColliders.length; i++) {
+          const b = activeColliders[i];
+          const dx = px - b.x;
+          const dz = pz - b.z;
+          if (dx * dx + dz * dz > b.boundR * b.boundR) continue;
+          const lx = dx * b.cosR - dz * b.sinR;
+          const lz = dx * b.sinR + dz * b.cosR;
+          if (Math.abs(lx) <= b.hx + pad && Math.abs(lz) <= b.hz + pad) return true;
+        }
+        return false;
+      }
+
+      function hasLineOfSight(ax, az, bx, bz) {
+        const dx = bx - ax;
+        const dz = bz - az;
+        const dist = Math.sqrt(dx * dx + dz * dz);
+        const steps = Math.ceil(dist / 0.45);
+        for (let s = 1; s < steps; s++) {
+          const t = s / steps;
+          if (pointInsideAnyCollider(ax + dx * t, az + dz * t, 0.05)) return false;
+        }
+        return true;
+      }
+
+      function spawnEntityAtLiminalSightline() {
+        for (let attempt = 0; attempt < 24; attempt++) {
+          const angle = Math.random() * Math.PI * 2;
+          const dist = 16.0 + Math.random() * 12.0;
+          const cx = camera.position.x + Math.cos(angle) * dist;
+          const cz = camera.position.z + Math.sin(angle) * dist;
+          if (!pointInsideAnyCollider(cx, cz, 0.55)) {
+            entityAI.pos.set(cx, 0, cz);
+            entityAI.active = true;
+            entityAI.state = Math.random() > 0.38 ? 'OBSERVE' : 'STALK';
+            entityAI.timer = 14.0 + Math.random() * 10.0;
+            entityRig.root.position.copy(entityAI.pos);
+            entityRig.root.visible = true;
+            return;
+          }
+        }
+      }
+
+      function updateEntity(dt, nowMs) {
+        // Canonically appears ONLY in Level 0 (never in Level 1, 2, or 37)
+        if (currentLevelId !== 0 || !state.playing) {
+          entityRig.root.visible = false;
+          entityAI.proximityLevel = 0;
+          return;
+        }
+
+        if (!entityAI.active) {
+          entityAI.proximityLevel = 0;
+          entityAI.timer -= dt;
+          if (entityAI.timer <= 0) {
+            if (state.totalDist > 14.0 && Math.random() < 0.62) {
+              spawnEntityAtLiminalSightline();
+            } else {
+              entityAI.timer = 11.0 + Math.random() * 8.0;
+            }
+          }
+          return;
+        }
+
+        const toPlayerX = camera.position.x - entityAI.pos.x;
+        const toPlayerZ = camera.position.z - entityAI.pos.z;
+        const dist = Math.sqrt(toPlayerX * toPlayerX + toPlayerZ * toPlayerZ);
+
+        if (dist > 44.0) {
+          entityAI.active = false;
+          entityRig.root.visible = false;
+          entityAI.timer = 12.0;
+          entityAI.proximityLevel = 0;
+          return;
+        }
+
+        const desiredYaw = Math.atan2(toPlayerX, toPlayerZ);
+        entityAI.yaw += (desiredYaw - entityAI.yaw) * Math.min(1, dt * 4.5);
+        entityRig.root.rotation.y = entityAI.yaw;
+
+        const canSeePlayer = hasLineOfSight(entityAI.pos.x, entityAI.pos.z, camera.position.x, camera.position.z);
+        camera.getWorldDirection(lookDir);
+        const toEntityDirX = -toPlayerX / Math.max(0.01, dist);
+        const toEntityDirZ = -toPlayerZ / Math.max(0.01, dist);
+        const playerLookingAtEntity = (lookDir.x * toEntityDirX + lookDir.z * toEntityDirZ) > 0.72 && canSeePlayer;
+
+        entityAI.proximityLevel = canSeePlayer ? Math.max(0, 1.0 - dist / 24.0) : 0;
+
+        let moveSpeed = 0;
+        entityAI.timer -= dt;
+
+        if (entityAI.state === 'OBSERVE') {
+          if (playerLookingAtEntity && dist < 14.0) entityAI.timer -= dt * 2.2;
+          if (entityAI.timer <= 0) {
+            entityAI.state = Math.random() > 0.45 ? 'STALK' : 'RETREAT';
+            entityAI.timer = 12.0 + Math.random() * 8.0;
+          }
+        } else if (entityAI.state === 'STALK') {
+          moveSpeed = playerLookingAtEntity ? 0.65 : 1.72;
+          if (entityAI.timer <= 0 && dist > 10.0) {
+            entityAI.state = 'RETREAT';
+            entityAI.timer = 6.0;
+          }
+        } else if (entityAI.state === 'RETREAT') {
+          moveSpeed = -2.1;
+          if (entityAI.timer <= 0) {
+            entityAI.active = false;
+            entityRig.root.visible = false;
+            entityAI.timer = 16.0 + Math.random() * 12.0;
+            entityAI.proximityLevel = 0;
+            return;
+          }
+        }
+
+        if (Math.abs(moveSpeed) > 0.01 && dist > 0.85) {
+          const nx = toPlayerX / dist;
+          const nz = toPlayerZ / dist;
+          const nextX = entityAI.pos.x + nx * moveSpeed * dt;
+          const nextZ = entityAI.pos.z + nz * moveSpeed * dt;
+          if (!pointInsideAnyCollider(nextX, entityAI.pos.z, 0.36)) entityAI.pos.x = nextX;
+          if (!pointInsideAnyCollider(entityAI.pos.x, nextZ, 0.36)) entityAI.pos.z = nextZ;
+          entityRig.root.position.copy(entityAI.pos);
+        }
+
+        entityAI.animPhase += dt * (Math.abs(moveSpeed) > 0.1 ? 4.2 : 1.4);
+        const gait = Math.abs(moveSpeed) > 0.1 ? 1.0 : 0.0;
+        const twitch = Math.sin(nowMs * 0.019) * Math.cos(nowMs * 0.007) * 0.12;
+
+        entityRig.headGroup.rotation.z = twitch * 1.8;
+        entityRig.headGroup.rotation.x = 0.14 + Math.sin(nowMs * 0.004) * 0.06;
+        entityRig.spine.rotation.z = Math.sin(entityAI.animPhase * 0.7) * 0.04 + twitch * 0.4;
+
+        entityRig.leftHip.rotation.x = Math.sin(entityAI.animPhase) * 0.38 * gait;
+        entityRig.leftKnee.rotation.x = Math.max(0, -Math.sin(entityAI.animPhase)) * 0.45 * gait + 0.08;
+        entityRig.rightHip.rotation.x = -Math.sin(entityAI.animPhase) * 0.38 * gait;
+        entityRig.rightKnee.rotation.x = Math.max(0, Math.sin(entityAI.animPhase)) * 0.45 * gait + 0.08;
+
+        entityRig.leftShoulder.rotation.x = -Math.sin(entityAI.animPhase) * 0.28 * gait - 0.08;
+        entityRig.leftShoulder.rotation.z = -0.10 + twitch * 0.5;
+        entityRig.leftElbow.rotation.x = -0.25 - Math.abs(Math.sin(entityAI.animPhase)) * 0.2;
+
+        entityRig.rightShoulder.rotation.x = Math.sin(entityAI.animPhase) * 0.28 * gait - 0.08;
+        entityRig.rightShoulder.rotation.z = 0.10 - twitch * 0.5;
+        entityRig.rightElbow.rotation.x = -0.25 - Math.abs(Math.cos(entityAI.animPhase)) * 0.2;
+
+        if (dist < 1.15 && canSeePlayer) {
+          triggerGameOver();
+        }
+      }
+
+      // =========================================================================
+      // 8. PROCEDURAL WEB AUDIO ENGINE (LEVEL SOUNDSCAPES + PICKUP CHIME)
+      // =========================================================================
+      let audioCtx = null;
+      let masterGain = null;
+      let ambientGain = null;
+      let entityDroneGain = null;
+      let masterVolume = 0.80;
+      let activeOscillators = [];
+
+      function setupLevelAudio() {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) return;
+        if (!audioCtx) {
+          audioCtx = new AudioContextClass();
+          masterGain = audioCtx.createGain();
+          masterGain.gain.value = masterVolume;
+          masterGain.connect(audioCtx.destination);
+        }
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+
+        activeOscillators.forEach((o) => { try { o.stop(); } catch (_) {} });
+        activeOscillators = [];
+
+        ambientGain = audioCtx.createGain();
+        ambientGain.gain.value = 0.036;
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = currentLevelId === 37 ? 420 : currentLevelId === 2 ? 320 : 240;
+        ambientGain.connect(filter);
+        filter.connect(masterGain);
+
+        const freqs = currentLevelId === 0 ? [60, 120, 180]
+                    : currentLevelId === 1 ? [48, 96, 144]
+                    : currentLevelId === 2 ? [75, 112, 225]
+                    : [110, 165, 220];
+
+        freqs.forEach((f, idx) => {
+          const osc = audioCtx.createOscillator();
+          const g = audioCtx.createGain();
+          osc.type = idx === 0 ? 'sine' : 'triangle';
+          osc.frequency.value = f;
+          g.gain.value = idx === 0 ? 0.55 : idx === 1 ? 0.30 : 0.15;
+          osc.connect(g);
+          g.connect(ambientGain);
+          osc.start();
+          activeOscillators.push(osc);
+        });
+
+        entityDroneGain = audioCtx.createGain();
+        entityDroneGain.gain.value = 0.0;
+        entityDroneGain.connect(masterGain);
+        const eOsc = audioCtx.createOscillator();
+        eOsc.type = 'sawtooth';
+        eOsc.frequency.value = 42;
+        const eFilt = audioCtx.createBiquadFilter();
+        eFilt.type = 'lowpass';
+        eFilt.frequency.value = 110;
+        eOsc.connect(eFilt);
+        eFilt.connect(entityDroneGain);
+        eOsc.start();
+        activeOscillators.push(eOsc);
+      }
+
+      function playCollectChime(unlockedAll = false) {
+        if (!audioCtx || audioCtx.state !== 'running' || masterVolume <= 0.01) return;
+        const now = audioCtx.currentTime;
+        const notes = unlockedAll ? [523.25, 659.25, 783.99, 1046.5] : [587.33, 880.0];
+        notes.forEach((freq, idx) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.value = freq;
+          gain.gain.setValueAtTime(0.001, now + idx * 0.08);
+          gain.gain.exponentialRampToValueAtTime(0.11, now + idx * 0.08 + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.08 + 0.42);
+          osc.connect(gain);
+          gain.connect(masterGain);
+          osc.start(now + idx * 0.08);
+          osc.stop(now + idx * 0.08 + 0.44);
+        });
+      }
+
+      function playFootstepSound(sprinting = false) {
+        if (!audioCtx || audioCtx.state !== 'running' || masterVolume <= 0.01) return;
+        const now = audioCtx.currentTime;
+        const isWater = (currentLevelId === 37);
+        const duration = isWater ? 0.18 : 0.11;
+        const bufSize = Math.floor(audioCtx.sampleRate * duration);
+        const buf = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < bufSize; i++) {
+          const env = Math.sin((i / bufSize) * Math.PI);
+          data[i] = (Math.random() * 2 - 1) * env * (isWater ? 1.0 : env);
+        }
+
+        const src = audioCtx.createBufferSource();
+        src.buffer = buf;
+        const filt = audioCtx.createBiquadFilter();
+        filt.type = isWater ? 'bandpass' : 'lowpass';
+        filt.frequency.value = isWater ? (sprinting ? 950 : 720)
+                             : currentLevelId === 0 ? (sprinting ? 320 : 240)
+                             : (sprinting ? 620 : 480);
+
+        const gain = audioCtx.createGain();
+        gain.gain.value = isWater ? (sprinting ? 0.14 : 0.09) : (sprinting ? 0.12 : 0.075);
+
+        src.connect(filt);
+        filt.connect(gain);
+        gain.connect(masterGain);
+        src.start(now);
+      }
+
+      // =========================================================================
+      // 9. LEVEL PROGRESSION, MAP FRAGMENT LOOP, CONTROLS & OBB COLLISION
+      // =========================================================================
+      const state = {
+        playing: false,
+        gameOver: false,
+        yaw: SPAWN_YAW,
+        pitch: SPAWN_PITCH,
+        sensitivity: 1.0,
+        keys: {
+          KeyW: false, KeyA: false, KeyS: false, KeyD: false,
+          ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false,
+          ShiftLeft: false, ShiftRight: false
+        },
+        joyX: 0,
+        joyY: 0,
+        touchSprint: false,
+        mouseDragging: false,
+        lastMouseX: 0,
+        lastMouseY: 0,
+        bobTimer: 0,
+        lastStepPhase: 0,
+        activeInspect: null,
+        nearExit: false,
+        totalDist: 0,
+        collectedFragments: [false, false, false, false, false],
+        minimapUnlocked: false,
+        minimapVisible: false
+      };
+
+      const modalOverlay = document.getElementById('modal-overlay');
+      const gameoverOverlay = document.getElementById('gameover-overlay');
+      const victoryOverlay = document.getElementById('victory-overlay');
+      const btnRespawn = document.getElementById('btn-respawn');
+      const btnPlayAgain = document.getElementById('btn-play-again');
+      const btnStart = document.getElementById('btn-start');
+      const btnResetSpawn = document.getElementById('btn-reset-spawn');
+      const btnOpenMenu = document.getElementById('btn-open-menu');
+      const btnToggleTouch = document.getElementById('btn-toggle-touch');
+      const btnToggleMap = document.getElementById('btn-toggle-map');
+      const sliderExposure = document.getElementById('slider-exposure');
+      const valExposure = document.getElementById('val-exposure');
+      const sliderVolume = document.getElementById('slider-volume');
+      const valVolume = document.getElementById('val-volume');
+      const sliderSens = document.getElementById('slider-sens');
+      const valSens = document.getElementById('val-sens');
+      const minimapCard = document.getElementById('minimap-card');
+      const minimapCanvas = document.getElementById('minimap-canvas');
+      const minimapCtx = minimapCanvas.getContext('2d');
+      const touchControlsEl = document.getElementById('touch-controls');
+      const reticleEl = document.getElementById('reticle');
+      const inspectHintEl = document.getElementById('inspect-hint');
+      const inspectToastEl = document.getElementById('inspect-toast');
+      const hudLevelTitle = document.getElementById('hud-level-title');
+      const hudZone = document.getElementById('hud-zone');
+      const hudCoords = document.getElementById('hud-coords');
+      const hudObjective = document.getElementById('hud-objective');
+
+      const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+      if (isTouchDevice) touchControlsEl.classList.add('enabled');
+
+      function updateFragmentHUD() {
+        const count = state.collectedFragments.filter(Boolean).length;
+        if (count >= 5) {
+          hudObjective.textContent = '地図完成 (5 / 5) — レーダー解放済み！緑色の EXIT へ進め';
+          btnToggleMap.textContent = 'RADAR (M)';
+        } else {
+          hudObjective.textContent = `地図の切れ端: ${count} / 5 枚収集 (5枚でレーダー解放)`;
+          btnToggleMap.textContent = `MAP (${count}/5)`;
+        }
+      }
+
+      function setupLevelFragments(levelId) {
+        const frags = LEVEL_CONFIGS[levelId].fragments;
+        state.collectedFragments = [false, false, false, false, false];
+        state.minimapUnlocked = false;
+        state.minimapVisible = false;
+        minimapCard.classList.add('hidden');
+        updateFragmentHUD();
+
+        for (let i = 0; i < 5; i++) {
+          const fg = fragmentMeshes[i];
+          fg.position.set(frags[i].x, 0, frags[i].z);
+          fg.visible = true;
+        }
+      }
+
+      function loadLevel(levelId, announce = true) {
+        currentLevelId = levelId;
+        const cfg = LEVEL_CONFIGS[levelId];
+        hudLevelTitle.textContent = cfg.title;
+
+        document.querySelectorAll('.level-card').forEach((card) => {
+          card.classList.toggle('selected', Number(card.dataset.level) === levelId);
+        });
+
+        camera.position.copy(SPAWN_POS);
+        state.yaw = SPAWN_YAW;
+        state.pitch = SPAWN_PITCH;
+        state.totalDist = 0;
+        entityAI.active = false;
+        entityAI.timer = 10.0;
+        entityRig.root.visible = false;
+
+        applyLevelMaterials(levelId);
+        rebuildActiveWorld(0, 0);
+        setupLevelFragments(levelId);
+        if (audioCtx) setupLevelAudio();
+
+        if (announce) {
+          showToast(`<strong>${cfg.title}</strong><br>地図の切れ端を5枚集めてレーダーを解放し、脱出ドア（EXIT）を目指してください。`);
+        }
+      }
+
+      function enterGame() {
+        state.playing = true;
+        state.gameOver = false;
+        modalOverlay.classList.add('hidden');
+        gameoverOverlay.classList.remove('visible');
+        victoryOverlay.classList.remove('visible');
+        setupLevelAudio();
+        if (!isTouchDevice && renderer.domElement.requestPointerLock) {
+          try {
+            const p = renderer.domElement.requestPointerLock();
+            if (p && p.catch) p.catch(() => {});
+          } catch (_) {}
+        }
+      }
+
+      function openMenu() {
+        state.playing = false;
+        modalOverlay.classList.remove('hidden');
+        btnStart.textContent = 'RESUME / 探索再開';
+        if (document.pointerLockElement === renderer.domElement && document.exitPointerLock) {
+          try { document.exitPointerLock(); } catch (_) {}
+        }
+      }
+
+      function triggerGameOver() {
+        if (state.gameOver) return;
+        state.playing = false;
+        state.gameOver = true;
+        gameoverOverlay.classList.add('visible');
+        if (document.pointerLockElement === renderer.domElement && document.exitPointerLock) {
+          try { document.exitPointerLock(); } catch (_) {}
+        }
+      }
+
+      function triggerVictory() {
+        state.playing = false;
+        victoryOverlay.classList.add('visible');
+        if (document.pointerLockElement === renderer.domElement && document.exitPointerLock) {
+          try { document.exitPointerLock(); } catch (_) {}
+        }
+      }
+
+      btnRespawn.addEventListener('click', () => {
+        loadLevel(0, false);
+        enterGame();
+        showToast('開始地点 SECTOR [0, 0] に復帰しました。');
+      });
+
+      btnPlayAgain.addEventListener('click', () => {
+        loadLevel(0, false);
+        enterGame();
+      });
+
+      document.querySelectorAll('.level-card').forEach((card) => {
+        card.addEventListener('click', () => {
+          loadLevel(Number(card.dataset.level), false);
+        });
+      });
+
+      document.querySelectorAll('.preset-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          qualityPreset = btn.dataset.q;
+          document.querySelectorAll('.preset-btn').forEach((b) => b.classList.toggle('active', b === btn));
+          const dpr = qualityPreset === 'LOW' ? 1.0 : qualityPreset === 'MEDIUM' ? Math.min(window.devicePixelRatio || 1, 1.5) : Math.min(window.devicePixelRatio || 1, 2.0);
+          renderer.setPixelRatio(dpr);
+          renderer.setSize(window.innerWidth, window.innerHeight);
+          currentAnisotropy = qualityPreset === 'LOW' ? 4 : qualityPreset === 'MEDIUM' ? 8 : Math.min(16, renderer.capabilities.getMaxAnisotropy());
+          allManagedTextures.forEach((t) => { t.anisotropy = currentAnisotropy; t.needsUpdate = true; });
+        });
+      });
+
+      btnStart.addEventListener('click', enterGame);
+      btnOpenMenu.addEventListener('click', openMenu);
+
+      btnToggleMap.addEventListener('click', () => {
+        if (!state.minimapUnlocked) {
+          const count = state.collectedFragments.filter(Boolean).length;
+          showToast(`レーダーは未解放です（現在 ${count} / 5 枚）。発光する台座の上の地図を集めてください。`);
+          return;
+        }
+        state.minimapVisible = !state.minimapVisible;
+        minimapCard.classList.toggle('hidden', !state.minimapVisible);
+      });
+
+      btnToggleTouch.addEventListener('click', () => {
+        touchControlsEl.classList.toggle('enabled');
+      });
+
+      btnResetSpawn.addEventListener('click', () => {
+        loadLevel(currentLevelId, true);
+        enterGame();
+      });
+
+      sliderExposure.addEventListener('input', () => {
+        const mult = Number(sliderExposure.value) / 100;
+        valExposure.textContent = mult.toFixed(2);
+        renderer.toneMappingExposure = BASE_EXPOSURE * mult;
+      });
+
+      sliderVolume.addEventListener('input', () => {
+        masterVolume = Number(sliderVolume.value) / 100;
+        valVolume.textContent = `${sliderVolume.value}%`;
+        if (masterGain && audioCtx) masterGain.gain.setTargetAtTime(masterVolume, audioCtx.currentTime, 0.05);
+      });
+
+      sliderSens.addEventListener('input', () => {
+        state.sensitivity = Number(sliderSens.value) / 100;
+        valSens.textContent = `${state.sensitivity.toFixed(1)}x`;
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (state.gameOver) return;
+        if (e.code === 'Escape') {
+          if (state.playing) openMenu();
+          else enterGame();
+          return;
+        }
+        if (e.code === 'KeyM') {
+          btnToggleMap.click();
+          return;
+        }
+        if (e.code in state.keys) state.keys[e.code] = true;
+        if (e.code === 'KeyE' && state.playing) triggerInspectOrExit();
+      });
+
+      window.addEventListener('keyup', (e) => {
+        if (e.code in state.keys) state.keys[e.code] = false;
+      });
+
+      renderer.domElement.addEventListener('mousedown', (e) => {
+        if (!state.playing) return;
+        state.mouseDragging = true;
+        state.lastMouseX = e.clientX;
+        state.lastMouseY = e.clientY;
+        if (!isTouchDevice && document.pointerLockElement !== renderer.domElement && renderer.domElement.requestPointerLock) {
+          try {
+            const p = renderer.domElement.requestPointerLock();
+            if (p && p.catch) p.catch(() => {});
+          } catch (_) {}
+        }
+      });
+
+      window.addEventListener('mouseup', () => { state.mouseDragging = false; });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!state.playing) return;
+        const baseSens = 0.0022 * state.sensitivity;
+        if (document.pointerLockElement === renderer.domElement) {
+          state.yaw -= e.movementX * baseSens;
+          state.pitch -= e.movementY * baseSens;
+        } else if (state.mouseDragging) {
+          const dx = e.clientX - state.lastMouseX;
+          const dy = e.clientY - state.lastMouseY;
+          state.lastMouseX = e.clientX;
+          state.lastMouseY = e.clientY;
+          state.yaw -= dx * baseSens * 1.35;
+          state.pitch -= dy * baseSens * 1.35;
+        }
+        const maxPitch = Math.PI * 0.47;
+        state.pitch = Math.max(-maxPitch, Math.min(maxPitch, state.pitch));
+      });
+
+      // iPad / Mobile Simultaneous Multi-Touch Controls
+      const joystickZone = document.getElementById('joystick-zone');
+      const joystickKnob = document.getElementById('joystick-knob');
+      let joyTouchId = null;
+
+      function updateJoystick(clientX, clientY) {
+        const rect = joystickZone.getBoundingClientRect();
+        const cx = rect.left + rect.width * 0.5;
+        const cy = rect.top + rect.height * 0.5;
+        const maxR = rect.width * 0.36;
+        let dx = clientX - cx;
+        let dy = clientY - cy;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist > maxR) {
+          dx = (dx / dist) * maxR;
+          dy = (dy / dist) * maxR;
+        }
+        joystickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+        state.joyX = dx / maxR;
+        state.joyY = dy / maxR;
+      }
+
+      joystickZone.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        if (joyTouchId !== null) return;
+        const t = e.changedTouches[0];
+        joyTouchId = t.identifier;
+        updateJoystick(t.clientX, t.clientY);
+      }, { passive: false });
+
+      joystickZone.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const t = e.changedTouches[i];
+          if (t.identifier === joyTouchId) updateJoystick(t.clientX, t.clientY);
+        }
+      }, { passive: false });
+
+      function resetJoystick(e) {
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          if (e.changedTouches[i].identifier === joyTouchId) {
+            joyTouchId = null;
+            state.joyX = 0;
+            state.joyY = 0;
+            joystickKnob.style.transform = 'translate(0px, 0px)';
+          }
+        }
+      }
+      joystickZone.addEventListener('touchend', resetJoystick);
+      joystickZone.addEventListener('touchcancel', resetJoystick);
+
+      const touchLookZone = document.getElementById('touch-look-zone');
+      let lookTouchId = null;
+      let lastTouchLookX = 0;
+      let lastTouchLookY = 0;
+
+      touchLookZone.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        if (lookTouchId !== null) return;
+        const t = e.changedTouches[0];
+        lookTouchId = t.identifier;
+        lastTouchLookX = t.clientX;
+        lastTouchLookY = t.clientY;
+      }, { passive: false });
+
+      touchLookZone.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const t = e.changedTouches[i];
+          if (t.identifier === lookTouchId) {
+            const dx = t.clientX - lastTouchLookX;
+            const dy = t.clientY - lastTouchLookY;
+            lastTouchLookX = t.clientX;
+            lastTouchLookY = t.clientY;
+            state.yaw -= dx * 0.0042 * state.sensitivity;
+            state.pitch -= dy * 0.0036 * state.sensitivity;
+            const maxPitch = Math.PI * 0.47;
+            state.pitch = Math.max(-maxPitch, Math.min(maxPitch, state.pitch));
+          }
+        }
+      }, { passive: false });
+
+      function endLookTouch(e) {
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          if (e.changedTouches[i].identifier === lookTouchId) lookTouchId = null;
+        }
+      }
+      touchLookZone.addEventListener('touchend', endLookTouch);
+      touchLookZone.addEventListener('touchcancel', endLookTouch);
+
+      const btnTouchSprint = document.getElementById('btn-touch-sprint');
+      const btnTouchInspect = document.getElementById('btn-touch-inspect');
+
+      btnTouchSprint.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        state.touchSprint = !state.touchSprint;
+        btnTouchSprint.classList.toggle('active', state.touchSprint);
+      }, { passive: false });
+
+      btnTouchInspect.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        triggerInspectOrExit();
+      }, { passive: false });
+
+      // Smooth Circle-vs-OBB Sliding Collision (Handles orthogonal AND 45-degree Level 2 walls!)
+      function resolveCollisions(pos) {
+        for (let iter = 0; iter < 2; iter++) {
+          for (let i = 0; i < activeColliders.length; i++) {
+            const b = activeColliders[i];
+            const dxW = pos.x - b.x;
+            const dzW = pos.z - b.z;
+            if (dxW * dxW + dzW * dzW > b.boundR * b.boundR) continue;
+
+            // Transform player circle center into OBB local space
+            const lx = dxW * b.cosR - dzW * b.sinR;
+            const lz = dxW * b.sinR + dzW * b.cosR;
+
+            const closestX = Math.max(-b.hx, Math.min(lx, b.hx));
+            const closestZ = Math.max(-b.hz, Math.min(lz, b.hz));
+            const diffX = lx - closestX;
+            const diffZ = lz - closestZ;
+            const distSq = diffX * diffX + diffZ * diffZ;
+
+            if (distSq < PLAYER_RADIUS * PLAYER_RADIUS) {
+              const dist = Math.sqrt(distSq);
+              let pushLX = 0, pushLZ = 0;
+              if (dist > 0.0001) {
+                const overlap = PLAYER_RADIUS - dist;
+                pushLX = (diffX / dist) * overlap;
+                pushLZ = (diffZ / dist) * overlap;
+              } else {
+                const penX = b.hx - Math.abs(lx) + PLAYER_RADIUS;
+                const penZ = b.hz - Math.abs(lz) + PLAYER_RADIUS;
+                if (penX < penZ) pushLX = (lx >= 0 ? 1 : -1) * penX;
+                else pushLZ = (lz >= 0 ? 1 : -1) * penZ;
+              }
+              // Rotate push vector back to world space
+              pos.x += pushLX * b.cosR + pushLZ * b.sinR;
+              pos.z += -pushLX * b.sinR + pushLZ * b.cosR;
+            }
+          }
+        }
+      }
+
+      let toastTimeout = null;
+      function showToast(text) {
+        inspectToastEl.innerHTML = text;
+        inspectToastEl.classList.add('visible');
+        if (toastTimeout) clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => {
+          inspectToastEl.classList.remove('visible');
+        }, 4400);
+      }
+
+      function collectFragment(idx) {
+        if (state.collectedFragments[idx]) return;
+        state.collectedFragments[idx] = true;
+        fragmentMeshes[idx].visible = false;
+        const count = state.collectedFragments.filter(Boolean).length;
+        const label = LEVEL_CONFIGS[currentLevelId].fragments[idx].label;
+        updateFragmentHUD();
+
+        if (count >= 5) {
+          state.minimapUnlocked = true;
+          state.minimapVisible = true;
+          minimapCard.classList.remove('hidden');
+          playCollectChime(true);
+          showToast(`<strong>${label} を入手！（5 / 5 枚達成）</strong><br>建築レーダーミニマップが解放されました！右上の緑色の点（EXIT）へ向かってください。`);
+        } else {
+          playCollectChime(false);
+          showToast(`<strong>${label} を入手！（${count} / 5 枚）</strong><br>残り ${5 - count} 枚の地図を集めるとレーダーミニマップが解放されます。`);
+        }
+      }
+
+      function triggerInspectOrExit() {
+        const cfg = LEVEL_CONFIGS[currentLevelId];
+
+        // 1. Check nearby Map Fragment pickup
+        for (let i = 0; i < 5; i++) {
+          if (!state.collectedFragments[i]) {
+            const fPos = fragmentMeshes[i].position;
+            if (Math.hypot(camera.position.x - fPos.x, camera.position.z - fPos.z) < 2.2) {
+              collectFragment(i);
+              return;
+            }
+          }
+        }
+
+        // 2. Check EXIT Door interaction
+        const distToExit = Math.hypot(camera.position.x - cfg.exitPos.x, camera.position.z - cfg.exitPos.z);
+        if (distToExit < 2.6 || state.nearExit) {
+          if (cfg.nextLevel === 'VICTORY') {
+            triggerVictory();
+          } else {
+            loadLevel(cfg.nextLevel, true);
+          }
+          return;
+        }
+
+        // 3. Architectural inspection
+        if (state.activeInspect) {
+          showToast(`<strong>${state.activeInspect.title}</strong><br>${state.activeInspect.desc}`);
+        } else {
+          const cx = Math.round(camera.position.x / CHUNK_SIZE);
+          const cz = Math.round(camera.position.z / CHUNK_SIZE);
+          const chunk = generateChunkData(currentLevelId, cx, cz);
+          const count = state.collectedFragments.filter(Boolean).length;
+          showToast(`<strong>SECTOR [${cx}, ${cz}] — ${chunk.archetypeName}</strong><br>地図収集: ${count}/5 枚 | 脱出ドア（EXIT）まで約 ${Math.round(distToExit)}m`);
+        }
+      }
+
+      // =========================================================================
+      // 10. LIVE ARCHITECTURAL RADAR (WITH OBB WALLS, FRAGMENTS & EXIT DOOR)
+      // =========================================================================
+      function drawArchitecturalRadar(px, pz, yaw) {
+        if (!state.minimapVisible) return;
+        const w = minimapCanvas.width;
+        const h = minimapCanvas.height;
+        const scale = 3.8;
+
+        minimapCtx.fillStyle = '#12110c';
+        minimapCtx.fillRect(0, 0, w, h);
+
+        minimapCtx.save();
+        minimapCtx.translate(w * 0.5, h * 0.5);
+        minimapCtx.rotate(yaw);
+        minimapCtx.translate(-px * scale, -pz * scale);
+
+        const pcx = Math.round(px / CHUNK_SIZE);
+        const pcz = Math.round(pz / CHUNK_SIZE);
+
+        for (let dz = -2; dz <= 2; dz++) {
+          for (let dx = -2; dx <= 2; dx++) {
+            const chunk = generateChunkData(currentLevelId, pcx + dx, pcz + dz);
+
+            for (let i = 0; i < chunk.walls.length; i++) {
+              const wall = chunk.walls[i];
+              if (!wall.collide) continue;
+              minimapCtx.save();
+              minimapCtx.translate(wall.x * scale, wall.z * scale);
+              minimapCtx.rotate(-wall.rotY);
+              minimapCtx.fillStyle = currentLevelId === 37 ? '#7ecfc0' : wall.matType === 'red' ? '#d95b4e' : wall.matType === 'alt' ? '#d8c574' : '#9c8f56';
+              minimapCtx.fillRect(
+                -wall.sx * 0.5 * scale,
+                -wall.sz * 0.5 * scale,
+                Math.max(1.5, wall.sx * scale),
+                Math.max(1.5, wall.sz * scale)
+              );
+              minimapCtx.restore();
+            }
+
+            minimapCtx.fillStyle = '#efe2a2';
+            for (let i = 0; i < chunk.sqColumns.length; i++) {
+              const col = chunk.sqColumns[i];
+              const hs = col.size * 0.5 * scale;
+              minimapCtx.fillRect(col.x * scale - hs, col.z * scale - hs, hs * 2, hs * 2);
+            }
+            for (let i = 0; i < chunk.cylColumns.length; i++) {
+              const col = chunk.cylColumns[i];
+              minimapCtx.beginPath();
+              minimapCtx.arc(col.x * scale, col.z * scale, col.radius * scale, 0, Math.PI * 2);
+              minimapCtx.fill();
+            }
+          }
+        }
+
+        // Draw Green EXIT Door Beacon on Radar
+        const exitPos = LEVEL_CONFIGS[currentLevelId].exitPos;
+        minimapCtx.fillStyle = '#38e882';
+        minimapCtx.beginPath();
+        minimapCtx.arc(exitPos.x * scale, exitPos.z * scale, 6.0, 0, Math.PI * 2);
+        minimapCtx.fill();
+
+        minimapCtx.restore();
+
+        // Player Arrow at Center
+        minimapCtx.save();
+        minimapCtx.translate(w * 0.5, h * 0.5);
+        minimapCtx.fillStyle = 'rgba(255, 242, 175, 0.16)';
+        minimapCtx.beginPath();
+        minimapCtx.moveTo(0, 0);
+        minimapCtx.arc(0, 0, 34, -Math.PI * 0.68, -Math.PI * 0.32);
+        minimapCtx.closePath();
+        minimapCtx.fill();
+
+        minimapCtx.fillStyle = '#ff5c5c';
+        minimapCtx.beginPath();
+        minimapCtx.moveTo(0, -6);
+        minimapCtx.lineTo(4.5, 5);
+        minimapCtx.lineTo(0, 2.5);
+        minimapCtx.lineTo(-4.5, 5);
+        minimapCtx.closePath();
+        minimapCtx.fill();
+        minimapCtx.restore();
+      }
+
+      // =========================================================================
+      // 11. MAIN SIMULATION & RENDER LOOP
+      // =========================================================================
+      const forwardVec = new THREE.Vector3();
+      const rightVec = new THREE.Vector3();
+      const moveDir = new THREE.Vector3();
+      const lookDir = new THREE.Vector3();
+      const toItem = new THREE.Vector3();
+
+      let lastTime = performance.now();
+      let fpsFrames = 0;
+      let fpsAccum = 0;
+      let currentFps = 60;
+      let radarTimer = 0;
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+
+        const dt = Math.min(0.05, (now - lastTime) * 0.001);
+        lastTime = now;
+
+        fpsFrames++;
+        fpsAccum += dt;
+        if (fpsAccum >= 0.4) {
+          currentFps = Math.round(fpsFrames / fpsAccum);
+          fpsFrames = 0;
+          fpsAccum = 0;
+        }
+
+        camera.rotation.y = state.yaw;
+        camera.rotation.x = state.pitch;
+
+        forwardVec.set(-Math.sin(state.yaw), 0, -Math.cos(state.yaw));
+        rightVec.set(Math.cos(state.yaw), 0, -Math.sin(state.yaw));
+
+        // Gently float & rotate uncollected Map Fragment sheets
+        for (let i = 0; i < 5; i++) {
+          if (fragmentMeshes[i].visible) {
+            fragmentMeshes[i].userData.pageMesh.position.y = 0.84 + Math.sin(now * 0.003 + i) * 0.04;
+            fragmentMeshes[i].userData.pageMesh.rotation.y = now * 0.0012 + i;
+          }
+        }
+
+        if (state.playing) {
+          let inputForward = 0;
+          let inputRight = 0;
+
+          if (state.keys.KeyW || state.keys.ArrowUp) inputForward += 1;
+          if (state.keys.KeyS || state.keys.ArrowDown) inputForward -= 1;
+          if (state.keys.KeyD || state.keys.ArrowRight) inputRight += 1;
+          if (state.keys.KeyA || state.keys.ArrowLeft) inputRight -= 1;
+
+          if (Math.abs(state.joyY) > 0.08) inputForward -= state.joyY;
+          if (Math.abs(state.joyX) > 0.08) inputRight += state.joyX;
+
+          const sprinting = state.keys.ShiftLeft || state.keys.ShiftRight || state.touchSprint;
+          const baseSpeed = currentLevelId === 37 ? 2.25 : 2.75;
+          const sprintSpeed = currentLevelId === 37 ? 3.55 : 4.65;
+          const speed = sprinting ? sprintSpeed : baseSpeed;
+
+          moveDir.set(0, 0, 0)
+            .addScaledVector(forwardVec, inputForward)
+            .addScaledVector(rightVec, inputRight);
+
+          if (moveDir.lengthSq() > 0.001) {
+            moveDir.normalize();
+            const prevX = camera.position.x;
+            const prevZ = camera.position.z;
+
+            camera.position.x += moveDir.x * speed * dt;
+            camera.position.z += moveDir.z * speed * dt;
+            resolveCollisions(camera.position);
+
+            const movedDist = Math.hypot(camera.position.x - prevX, camera.position.z - prevZ);
+            state.totalDist += movedDist;
+
+            const newCX = Math.round(camera.position.x / CHUNK_SIZE);
+            const newCZ = Math.round(camera.position.z / CHUNK_SIZE);
+            if (newCX !== currentChunkX || newCZ !== currentChunkZ) {
+              rebuildActiveWorld(newCX, newCZ);
+            }
+
+            const bobFreq = sprinting ? 12.6 : 8.8;
+            const bobAmp = sprinting ? 0.042 : 0.024;
+            state.bobTimer += dt * bobFreq;
+            camera.position.y = EYE_HEIGHT + Math.sin(state.bobTimer) * bobAmp;
+
+            const stepCycle = Math.floor(state.bobTimer / Math.PI);
+            if (stepCycle !== state.lastStepPhase) {
+              state.lastStepPhase = stepCycle;
+              playFootstepSound(sprinting);
+            }
+          } else {
+            camera.position.y += (EYE_HEIGHT - camera.position.y) * Math.min(1, dt * 10);
+          }
+
+          // Check Map Fragment Proximity (auto-collect on close touch OR E key prompt)
+          let nearFragIdx = -1;
+          for (let i = 0; i < 5; i++) {
+            if (!state.collectedFragments[i]) {
+              const fPos = fragmentMeshes[i].position;
+              const dFrag = Math.hypot(camera.position.x - fPos.x, camera.position.z - fPos.z);
+              if (dFrag < 1.15) {
+                collectFragment(i);
+              } else if (dFrag < 2.4) {
+                nearFragIdx = i;
+              }
+            }
+          }
+
+          // Check EXIT Door Proximity & Transition
+          const cfg = LEVEL_CONFIGS[currentLevelId];
+          const distToExit = Math.hypot(camera.position.x - cfg.exitPos.x, camera.position.z - cfg.exitPos.z);
+          state.nearExit = distToExit < 2.8;
+          if (distToExit < 1.15) {
+            if (cfg.nextLevel === 'VICTORY') triggerVictory();
+            else loadLevel(cfg.nextLevel, true);
+          }
+
+          // Inspectable Look-At Check
+          camera.getWorldDirection(lookDir);
+          let foundItem = null;
+          let bestDot = 0.86;
+          for (let i = 0; i < activeInspects.length; i++) {
+            const item = activeInspects[i];
+            toItem.subVectors(item.pos, camera.position);
+            const dist = toItem.length();
+            if (dist <= item.radius) {
+              toItem.normalize();
+              const d = lookDir.dot(toItem);
+              if (d > bestDot) {
+                bestDot = d;
+                foundItem = item;
+              }
+            }
+          }
+
+          state.activeInspect = foundItem;
+          const showPrompt = state.nearExit || nearFragIdx !== -1 || !!foundItem;
+          reticleEl.classList.toggle('active', showPrompt);
+          inspectHintEl.classList.toggle('visible', showPrompt);
+          if (nearFragIdx !== -1) {
+            inspectHintEl.textContent = `[E] ${cfg.fragments[nearFragIdx].label} を収集`;
+          } else if (state.nearExit) {
+            inspectHintEl.textContent = cfg.nextLevel === 'VICTORY'
+              ? '[E] 脱出扉を開けて生還する'
+              : `[E] EXIT DOOR — LEVEL ${cfg.nextLevel} へ移動`;
+          } else if (foundItem) {
+            inspectHintEl.textContent = `[E] ${foundItem.title}`;
+          }
+        }
+
+        // Animate Level 37 Translucent Turquoise Water Surface
+        if (currentLevelId === 37 && poolWaterMesh.visible) {
+          poolWaterMesh.position.x = Math.round(camera.position.x / 16) * 16;
+          poolWaterMesh.position.z = Math.round(camera.position.z / 16) * 16;
+          const posAttr = geoWaterMesh.attributes.position;
+          const arr = posAttr.array;
+          const t = now * 0.0022;
+          for (let i = 0; i < arr.length; i += 3) {
+            const bx = waterBasePos[i];
+            const bz = waterBasePos[i + 2];
+            arr[i + 1] = Math.sin(bx * 0.45 + t) * 0.018 + Math.cos(bz * 0.52 + t * 1.15) * 0.016;
+          }
+          posAttr.needsUpdate = true;
+          geoWaterMesh.computeVertexNormals();
+        }
+
+        // Update Level 0 Humanoid Entity AI & Proximity Tension Audio
+        updateEntity(dt, now);
+        if (entityDroneGain && audioCtx) {
+          entityDroneGain.gain.setTargetAtTime(entityAI.proximityLevel * 0.14, audioCtx.currentTime, 0.12);
+        }
+
+        // Update Dynamic 16-Light Pool
+        updateDynamicLightPool(camera.position.x, camera.position.z, forwardVec.x, forwardVec.z, now);
+
+        // Update HUD & Radar
+        const cx = Math.round(camera.position.x / CHUNK_SIZE);
+        const cz = Math.round(camera.position.z / CHUNK_SIZE);
+        const activeChunk = generateChunkData(currentLevelId, cx, cz);
+        const exitPos = LEVEL_CONFIGS[currentLevelId].exitPos;
+        const exitDist = Math.round(Math.hypot(camera.position.x - exitPos.x, camera.position.z - exitPos.z));
+
+        hudZone.textContent = `SECTOR [${cx}, ${cz}] — ${activeChunk.archetypeName}`;
+        hudCoords.textContent = `POS: (${camera.position.x.toFixed(1)}, ${camera.position.z.toFixed(1)}) | EXIT: ${exitDist}m | ${currentFps} FPS`;
+
+        radarTimer += dt;
+        if (radarTimer >= 0.06) {
+          radarTimer = 0;
+          drawArchitecturalRadar(camera.position.x, camera.position.z, state.yaw);
+        }
+
+        renderer.render(scene, camera);
+      }
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // Initialize Level 0 at startup
+      loadLevel(0, false);
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
